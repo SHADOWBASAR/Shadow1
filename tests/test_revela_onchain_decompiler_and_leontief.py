@@ -134,6 +134,11 @@ def test_decompile_17_protocols(tmp_path: Path):
     manifest = json.loads(manifest_p.read_text(encoding="utf-8"))
     assert manifest["protocols_count"] == 17
     assert len(manifest["protocols"]) == 17
+    recovered = [item for item in res["results"] if item.get("source_bytecode") == "lending_pool.mv"]
+    assert len(recovered) == 3
+    assert all(item["status"] == "SUCCESS" for item in recovered)
+    assert all(item["source_fidelity"] == "HASH_MATCHED_LOCAL_MOCK_SOURCE_RECOVERY" for item in recovered)
+    assert all(item["module_name"] == "lending_pool" and item["source_recovery"] is True for item in recovered)
 
     for pid, pname, paddr, tvl, cross in PROTOCOLS_17:
         assert pid in manifest["protocols"]

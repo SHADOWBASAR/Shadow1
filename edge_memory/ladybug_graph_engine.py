@@ -70,6 +70,7 @@ MIN_LBUG_BUFFER_POOL_MB = 4096
 MAX_LBUG_BUFFER_POOL_MB = 8192
 LBUG_RECOVERY_MAX_ATTEMPTS = 3
 LBUG_RECOVERY_RETRY_DELAY_SEC = 0.25
+_MOVY_REPO_GRAPH_UPSERT_BATCH_SIZE = 2000
 CANONICAL_DATALOG_EDGES: tuple[str, ...] = (
     "WRITES_SHARED",
     "READS_FEED",
@@ -732,6 +733,64 @@ LADYBUG_GROUNDED_TAINT_TOOLS: frozenset = frozenset({
 })
 W11_PREDICATE_VERSION = "W11-v1"
 W11_STATUS_ROW_KEY = "__W11_STATUS__"
+W11_PUBLIC_PACKAGE_ENTRY = "W11_PUBLIC_PACKAGE_ENTRY"
+W11_GROUNDED_VISIBILITY_TOOLS: frozenset = frozenset({
+    "move-ast-parser", "move-compiler", "move_compiler", "compiler", "movy-ir",
+})
+
+
+def compute_w11_row_content_digest(row: Dict[str, Any]) -> str:
+    """Canonical semantic digest over exact persisted W11 row fields.
+
+    ``w11_id``, ``imported_at`` and the digest itself are identities/metadata,
+    not semantic inputs. Evidence is hashed as the complete stored STRING --
+    never truncated -- so a fresh reader can recompute this value byte-for-byte.
+    """
+    def _text(value: Any) -> str:
+        return "" if value is None else str(value)
+
+    def _int(value: Any) -> int:
+        return int(value) if type(value) is int else 0
+
+    payload = {
+        "predicate_version": _text(row.get("predicate_version")),
+        "w_key": _text(row.get("w_key")),
+        "module": _text(row.get("module")),
+        "function": _text(row.get("function")),
+        "status": _text(row.get("status")),
+        "evidence": _text(row.get("evidence")),
+        "provenance": _text(row.get("provenance")),
+        "source_generation": _text(row.get("source_generation")),
+        "source_revision": _text(row.get("source_revision")),
+        "scope": _text(row.get("scope")),
+        "package_digest": _text(row.get("package_digest")),
+        "checkpoint_seq": _int(row.get("checkpoint_seq")),
+        "source_path": _text(row.get("source_path")),
+        "source_line": _int(row.get("source_line")),
+        "visibility": _text(row.get("visibility")),
+    }
+    return hashlib.sha256(
+        json.dumps(
+            payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+    ).hexdigest()
+
+
+def compute_w11_row_id(row: Dict[str, Any]) -> str:
+    """Stable W11 identity; preserves the original public ID contract."""
+    checkpoint = row.get("checkpoint_seq")
+    checkpoint_value = int(checkpoint) if type(checkpoint) is int else 0
+    return "W11-" + hashlib.sha256(
+        "|".join([
+            str(row.get("predicate_version") or W11_PREDICATE_VERSION),
+            str(row.get("w_key") or ""),
+            str(row.get("module") or ""),
+            str(row.get("function") or ""),
+            str(row.get("source_generation") or ""),
+            str(row.get("package_digest") or ""),
+            str(checkpoint_value),
+        ]).encode("utf-8")
+    ).hexdigest()[:20]
 
 
 class UngroundedDepthFactError(ValueError):
@@ -1775,7 +1834,9 @@ class LadybugGraphEngine:
             """CREATE NODE TABLE IF NOT EXISTS DualGraphNode(
                 node_id STRING, graph_plane STRING, map_layer STRING, node_label STRING,
                 protocol_name STRING, package_version STRING, channel STRING, title STRING,
-                properties_json STRING, content_sha256 STRING, PRIMARY KEY(node_id)
+                properties_json STRING, content_sha256 STRING, content_digest STRING,
+                source_path STRING, source_revision STRING, payload_json STRING,
+                imported_at STRING, is_stale BOOL, PRIMARY KEY(node_id)
             )""",
             f"""CREATE NODE TABLE IF NOT EXISTS DomainPatternNode(
                 pattern_id STRING, pattern_code STRING, category STRING, title STRING,
@@ -1814,7 +1875,8 @@ class LadybugGraphEngine:
                 insight_id STRING, strategy_arm STRING, failure_category STRING,
                 ucb1_penalty_delta DOUBLE, consecutive_contradictions INT64,
                 harness_repair_rule STRING, content_digest STRING, source_path STRING,
-                payload_json STRING, imported_at STRING, PRIMARY KEY(insight_id)
+                source_revision STRING, payload_json STRING, imported_at STRING,
+                is_stale BOOL, PRIMARY KEY(insight_id)
             )""",
             f"""CREATE NODE TABLE IF NOT EXISTS CpgVectorNode(
                 vector_id STRING, node_kind STRING, source_id STRING, target_name STRING,
@@ -1832,7 +1894,8 @@ class LadybugGraphEngine:
             )""",
             """CREATE NODE TABLE IF NOT EXISTS VerifiedBounty(
                 bounty_id STRING, protocol_name STRING, defect_class STRING, p_score DOUBLE,
-                content_digest STRING, source_path STRING, payload_json STRING, PRIMARY KEY(bounty_id)
+                content_digest STRING, source_path STRING, source_revision STRING,
+                payload_json STRING, imported_at STRING, is_stale BOOL, PRIMARY KEY(bounty_id)
             )""",
             """CREATE NODE TABLE IF NOT EXISTS SophiaEpisode(
                 episode_id STRING, topology_hash STRING, invariant_id STRING,
@@ -1840,11 +1903,13 @@ class LadybugGraphEngine:
                 tokens_saved_estimate INT64, hit_count INT64, created_at STRING, notes STRING,
                 cot_trajectory STRING, negative_cache BOOL, content_digest STRING,
                 source_path STRING, source_revision STRING, payload_json STRING, is_stale BOOL,
-                PRIMARY KEY(episode_id)
+                imported_at STRING, PRIMARY KEY(episode_id)
             )""",
             """CREATE NODE TABLE IF NOT EXISTS StoreProvenanceNode(
                 store_key STRING, host_id STRING, store_id STRING, role STRING,
                 revision STRING, checkpoint INT64, digest STRING, updated_at STRING,
+                source_generation STRING, source_path STRING, scope STRING,
+                facts_written INT64, facts_rejected INT64, payload_json STRING,
                 PRIMARY KEY(store_key)
             )""",
             """CREATE NODE TABLE IF NOT EXISTS PropertySpecNode(
@@ -2052,18 +2117,22 @@ class LadybugGraphEngine:
             "PropertySpecTemplateNode": common_knowledge,
             "CalibrationPairNode": common_knowledge,
             "MultiDefectComboNode": common_knowledge,
-            "CogneeFeedbackNode": (
-                ("content_digest", "STRING"),
-                ("source_path", "STRING"),
-                ("payload_json", "STRING"),
-                ("imported_at", "STRING"),
+            "DualGraphNode": common_knowledge,
+            "CogneeFeedbackNode": common_knowledge,
+            "SophiaEpisode": common_knowledge,
+            "StoreProvenanceNode": (
+                ("source_generation", "STRING"), ("source_path", "STRING"),
+                ("scope", "STRING"), ("facts_written", "INT64"),
+                ("facts_rejected", "INT64"), ("payload_json", "STRING"),
             ),
             "CpgVectorNode": (("content_digest", "STRING"),),
             "VerificationNode": (
                 ("content_digest", "STRING"),
                 ("is_stale", "BOOL"),
                 ("source_path", "STRING"),
+                ("source_revision", "STRING"),
                 ("payload_json", "STRING"),
+                ("imported_at", "STRING"),
             ),
             "HypothesisNode": (
                 ("content_digest", "STRING"),
@@ -2072,9 +2141,7 @@ class LadybugGraphEngine:
                 ("payload_json", "STRING"),
             ),
             "VerifiedBounty": (
-                ("content_digest", "STRING"),
-                ("source_path", "STRING"),
-                ("payload_json", "STRING"),
+                *common_knowledge,
             ),
         }
         for table, columns_to_add in required.items():
@@ -3015,6 +3082,9 @@ class LadybugGraphEngine:
             "taint_reaches_edges_skipped_missing_endpoint": 0,
             "source_generation": digest,
         }
+        # Nodes successfully written by this ingest are known edge endpoints.
+        # Keep this cache ingest-local so unknown ids still fail closed via DB.
+        existing_node_cache: set[tuple[str, str, str]] = set()
 
         def _package_from_module(module_id: str) -> str:
             value = str(module_id or "")
@@ -3116,6 +3186,7 @@ class LadybugGraphEngine:
                     "content_digest": digest,
                 }
             )
+            existing_node_cache.add(("CpgNode", "cpg_id", cpg_id))
             for alias in (f_name, node_id, cpg_id, core_name, function_name):
                 _add_alias(alias, cpg_id)
             stats["functions_ingested"] += 1
@@ -3209,12 +3280,18 @@ class LadybugGraphEngine:
         def _exists(label: str, key: str, value: str) -> bool:
             if not value:
                 return False
-            return bool(
+            cache_key = (label, key, value)
+            if cache_key in existing_node_cache:
+                return True
+            found = bool(
                 self._exec(
                     f"MATCH (n:{label} {{{key}: $v}}) RETURN n.{key} LIMIT 1",
                     {"v": value},
                 )
             )
+            if found:
+                existing_node_cache.add(cache_key)
+            return found
 
         def _merge_edge(
             rel: str,
@@ -3249,39 +3326,233 @@ class LadybugGraphEngine:
             self._exec(query, {"src": src_val, "dst": dst_val, **merge_props, **set_props})
             stats[ingested_key] += 1
 
+        # Keep the public single-record upserts unchanged for other callers.
+        # The full-sync hot path uses bounded UNWIND batches instead.  Presence
+        # flags retain the single-upsert distinction between an absent optional
+        # field (no ON MATCH assignment) and a present, possibly empty value.
+        def _exec_upsert_batches(query: str, rows: List[Dict[str, Any]]) -> None:
+            step = max(1, int(_MOVY_REPO_GRAPH_UPSERT_BATCH_SIZE))
+            for offset in range(0, len(rows), step):
+                self._exec(query, {"rows": rows[offset : offset + step]})
+
+        def _flush_upsert_rows(
+            query: str, rows: List[Dict[str, Any]], label: str, key: str, stats_key: str,
+        ) -> None:
+            """Write and account one bounded buffer before releasing its rows."""
+            if not rows:
+                return
+            _exec_upsert_batches(query, rows)
+            existing_node_cache.update(
+                (label, key, str(row.get(key) or ""))
+                for row in rows
+                if str(row.get(key) or "")
+            )
+            stats[stats_key] += len(rows)
+            rows.clear()
+
+        def _presence_params(
+            record: Dict[str, Any], params: Dict[str, Any], fields: Sequence[str]
+        ) -> Dict[str, Any]:
+            return {
+                **params,
+                **{f"has_{field}": field in record for field in fields},
+            }
+
+        def _batch_assignments(
+            label: str, fields: Sequence[str], *, content_fields: Sequence[str] = ()
+        ) -> List[str]:
+            # Reuse the canonical single-upsert assignment builder, then add a
+            # per-row guard for fields absent from that particular input record.
+            template = {field: None for field in fields}
+            assignments = _upsert_assignments(
+                label,
+                fields,
+                template,
+                content_fields=content_fields,
+                historical=_historical_migration,
+            )
+            batched: List[str] = []
+            for field, assignment in zip(fields, assignments):
+                assignment = assignment.replace(
+                    f"{label}.{field} = CASE WHEN",
+                    f"{label}.{field} = CASE WHEN NOT row.has_{field} "
+                    f"THEN {label}.{field} WHEN",
+                    1,
+                )
+                batched.append(assignment.replace(f"${field}", f"row.{field}"))
+            return batched
+
+        cpg_query = """UNWIND $rows AS row
+               MERGE (c:CpgNode {cpg_id: row.cpg_id})
+               ON CREATE SET c.protocol = row.protocol, c.module_id = row.module_id,
+                   c.function_name = row.function_name, c.defect_tags = row.defect_tags,
+                   c.cpg_vec_64 = row.cpg_vec_64, c.content_digest = row.content_digest,
+                   c.first_affected = row.first_affected, c.first_fixed = row.first_fixed,
+                   c.is_stale = row.is_stale, c.node_id = row.node_id,
+                   c.protocol_name = row.protocol_name, c.node_type = row.node_type,
+                   c.is_entry = row.is_entry
+               ON MATCH SET c.node_id = row.node_id,
+                   c.protocol = CASE WHEN c.protocol IS NULL OR c.protocol = '' THEN row.protocol ELSE c.protocol END,
+                   c.protocol_name = CASE WHEN c.protocol_name IS NULL OR c.protocol_name = '' THEN row.protocol_name ELSE c.protocol_name END,
+                   c.module_id = CASE WHEN c.module_id IS NULL OR c.module_id = '' THEN row.module_id ELSE c.module_id END,
+                   c.function_name = CASE WHEN c.function_name IS NULL OR c.function_name = '' THEN row.function_name ELSE c.function_name END,
+                   c.node_type = CASE WHEN c.node_type IS NULL OR c.node_type = '' THEN row.node_type ELSE c.node_type END,
+                   c.defect_tags = CASE WHEN c.defect_tags IS NULL OR c.defect_tags = '' THEN row.defect_tags ELSE c.defect_tags END"""
+        # ingest_movy_repo_graph always supplies content_digest, so the regular
+        # path always refreshes it exactly like upsert_cpg_node does when that
+        # key is present; historical migration remains purely additive.
+        if _historical_migration:
+            cpg_query += (
+                ", c.content_digest = CASE WHEN c.content_digest IS NULL OR c.content_digest = '' "
+                "THEN row.content_digest ELSE c.content_digest END"
+            )
+        else:
+            cpg_query += ", c.content_digest = row.content_digest"
+
+        ast_fields = (
+            "cpg_node_id", "module_id", "function_name", "ast_kind", "code_text", "content_digest"
+        )
+        ast_assignments = _batch_assignments(
+            "a", ast_fields, content_fields=("code_text", "content_digest")
+        )
+        ast_assignments.append(
+            "a.line_number = CASE WHEN row.line_number IS NULL THEN a.line_number "
+            "WHEN a.line_number IS NULL THEN row.line_number ELSE a.line_number END"
+        )
+        ast_query = (
+            """UNWIND $rows AS row
+               MERGE (a:AstNode {node_id: row.node_id})
+               ON CREATE SET a.cpg_node_id = row.cpg_node_id, a.module_id = row.module_id,
+                   a.function_name = row.function_name, a.ast_kind = row.ast_kind,
+                   a.code_text = row.code_text, a.line_number = row.line_number,
+                   a.content_digest = row.content_digest"""
+            + " ON MATCH SET "
+            + ", ".join(ast_assignments)
+        )
+
+        cfg_fields = (
+            "cpg_node_id", "module_id", "function_name", "block_kind", "condition_expr", "content_digest"
+        )
+        cfg_assignments = _batch_assignments(
+            "b", cfg_fields, content_fields=("condition_expr", "content_digest")
+        )
+        cfg_assignments.append(
+            "b.block_index = CASE WHEN row.block_index IS NULL THEN b.block_index "
+            "WHEN b.block_index IS NULL THEN row.block_index ELSE b.block_index END"
+        )
+        cfg_query = (
+            """UNWIND $rows AS row
+               MERGE (b:CfgBlock {block_id: row.block_id})
+               ON CREATE SET b.cpg_node_id = row.cpg_node_id, b.module_id = row.module_id,
+                   b.function_name = row.function_name, b.block_kind = row.block_kind,
+                   b.condition_expr = row.condition_expr, b.block_index = row.block_index,
+                   b.content_digest = row.content_digest"""
+            + " ON MATCH SET "
+            + ", ".join(cfg_assignments)
+        )
+
+        taint_fields = (
+            "defect_class", "severity", "source", "sink", "taint_kind", "content_digest"
+        )
+        taint_assignments = _batch_assignments("t", taint_fields, content_fields=taint_fields)
+        taint_query = (
+            """UNWIND $rows AS row
+               MERGE (t:TaintFlow {flow_id: row.flow_id})
+               ON CREATE SET t.defect_class = row.defect_class, t.severity = row.severity,
+                   t.source = row.source, t.sink = row.sink, t.taint_kind = row.taint_kind,
+                   t.content_digest = row.content_digest"""
+            + " ON MATCH SET "
+            + ", ".join(taint_assignments)
+        )
+
+        cpg_rows: List[Dict[str, Any]] = []
         for record in _as_records(cpg_nodes, "node_id"):
-            self.upsert_cpg_node(
-                {**record, "content_digest": str(record.get("content_digest") or digest)},
-                _preserve_content_digest=_historical_migration,
+            record = {**record, "content_digest": str(record.get("content_digest") or digest)}
+            resolved_id = str(record.get("node_id") or record.get("cpg_id") or "")
+            resolved_protocol = str(record.get("protocol_name") or record.get("protocol") or "")
+            cpg_rows.append(
+                {
+                    "cpg_id": resolved_id,
+                    "protocol": resolved_protocol,
+                    "module_id": str(record.get("module_id", "")),
+                    "function_name": str(record.get("function_name", "")),
+                    "defect_tags": str(record.get("defect_tags", "")),
+                    "cpg_vec_64": _normalize_vec(record.get("cpg_vec_64"), LADYBUG_VECTOR_DIM_CPG),
+                    "content_digest": str(record.get("content_digest", "")),
+                    "first_affected": _int_or_default(record.get("first_affected"), 0),
+                    "first_fixed": _int_or_default(record.get("first_fixed"), -1),
+                    "is_stale": bool(record.get("is_stale", False)),
+                    "node_id": resolved_id,
+                    "protocol_name": resolved_protocol,
+                    "node_type": str(record.get("node_type", "")),
+                    "is_entry": _coerce_bool_honest(record.get("is_entry")),
+                }
             )
-            stats["cpg_nodes_ingested"] += 1
+            if len(cpg_rows) >= _MOVY_REPO_GRAPH_UPSERT_BATCH_SIZE:
+                _flush_upsert_rows(cpg_query, cpg_rows, "CpgNode", "cpg_id", "cpg_nodes_ingested")
+        _flush_upsert_rows(cpg_query, cpg_rows, "CpgNode", "cpg_id", "cpg_nodes_ingested")
 
+        ast_rows: List[Dict[str, Any]] = []
         for record in _as_records(ast_nodes, "node_id"):
-            if not str(record.get("node_id") or record.get("id") or "").strip():
+            node_id = str(record.get("node_id") or record.get("id") or "").strip()
+            if not node_id:
                 continue
-            self.upsert_ast_node(
-                {**record, "content_digest": str(record.get("content_digest") or digest)},
-                _historical_migration=_historical_migration,
-            )
-            stats["ast_nodes_ingested"] += 1
+            record = {**record, "content_digest": str(record.get("content_digest") or digest)}
+            params = {
+                "node_id": node_id,
+                "cpg_node_id": str(record.get("cpg_node_id", "")),
+                "module_id": str(record.get("module_id", "")),
+                "function_name": str(record.get("function_name", "")),
+                "ast_kind": str(record.get("ast_kind", "")),
+                "code_text": str(record.get("code_text", "")),
+                "line_number": _optional_int(record.get("line_number")),
+                "content_digest": str(record.get("content_digest", "")),
+            }
+            ast_rows.append(_presence_params(record, params, ast_fields))
+            if len(ast_rows) >= _MOVY_REPO_GRAPH_UPSERT_BATCH_SIZE:
+                _flush_upsert_rows(ast_query, ast_rows, "AstNode", "node_id", "ast_nodes_ingested")
+        _flush_upsert_rows(ast_query, ast_rows, "AstNode", "node_id", "ast_nodes_ingested")
 
+        cfg_rows: List[Dict[str, Any]] = []
         for record in _as_records(cfg_blocks, "block_id"):
-            if not str(record.get("block_id") or record.get("id") or "").strip():
+            block_id = str(record.get("block_id") or record.get("id") or "").strip()
+            if not block_id:
                 continue
-            self.upsert_cfg_block(
-                {**record, "content_digest": str(record.get("content_digest") or digest)},
-                _historical_migration=_historical_migration,
-            )
-            stats["cfg_blocks_ingested"] += 1
+            record = {**record, "content_digest": str(record.get("content_digest") or digest)}
+            params = {
+                "block_id": block_id,
+                "cpg_node_id": str(record.get("cpg_node_id", "")),
+                "module_id": str(record.get("module_id", "")),
+                "function_name": str(record.get("function_name", "")),
+                "block_kind": str(record.get("block_kind", "")),
+                "condition_expr": str(record.get("condition_expr", "")),
+                "block_index": _optional_int(record.get("block_index")),
+                "content_digest": str(record.get("content_digest", "")),
+            }
+            cfg_rows.append(_presence_params(record, params, cfg_fields))
+            if len(cfg_rows) >= _MOVY_REPO_GRAPH_UPSERT_BATCH_SIZE:
+                _flush_upsert_rows(cfg_query, cfg_rows, "CfgBlock", "block_id", "cfg_blocks_ingested")
+        _flush_upsert_rows(cfg_query, cfg_rows, "CfgBlock", "block_id", "cfg_blocks_ingested")
 
+        taint_rows: List[Dict[str, Any]] = []
         for record in _as_records(taint_flows, "flow_id"):
-            if not str(record.get("flow_id") or record.get("id") or "").strip():
+            flow_id = str(record.get("flow_id") or record.get("id") or "").strip()
+            if not flow_id:
                 continue
-            self.upsert_taint_flow(
-                {**record, "content_digest": str(record.get("content_digest") or digest)},
-                _historical_migration=_historical_migration,
-            )
-            stats["taint_flows_ingested"] += 1
+            record = {**record, "content_digest": str(record.get("content_digest") or digest)}
+            params = {
+                "flow_id": flow_id,
+                "defect_class": str(record.get("defect_class", "")),
+                "severity": str(record.get("severity", "")),
+                "source": str(record.get("source", "")),
+                "sink": str(record.get("sink", "")),
+                "taint_kind": str(record.get("taint_kind", "")),
+                "content_digest": str(record.get("content_digest", "")),
+            }
+            taint_rows.append(_presence_params(record, params, taint_fields))
+            if len(taint_rows) >= _MOVY_REPO_GRAPH_UPSERT_BATCH_SIZE:
+                _flush_upsert_rows(taint_query, taint_rows, "TaintFlow", "flow_id", "taint_flows_ingested")
+        _flush_upsert_rows(taint_query, taint_rows, "TaintFlow", "flow_id", "taint_flows_ingested")
 
         for edge in _as_records(ast_child_edges):
             _merge_edge(
@@ -4472,21 +4743,38 @@ class LadybugGraphEngine:
             "ucb_effect": "NOT_APPLIED",
         }
 
-    def derive_knowledge_next_decision(self) -> Dict[str, Any]:
-        """Read KB state and derive the next deterministic review decision."""
-        rows = self._exec(
-            "MATCH (d:DomainPatternNode) "
+    def derive_knowledge_next_decision(self, *, source_generation: str = "") -> Dict[str, Any]:
+        """Read KB state and derive the next deterministic review decision.
+
+        With no argument the historical global-first behaviour is unchanged.
+        A requested generation restricts the effect to DomainPatternNode rows
+        whose content_digest is exactly that generation; never fall back to a
+        different generation when the requested one has no usable knowledge.
+        """
+        generation = str(source_generation or "").strip()
+        query = "MATCH (d:DomainPatternNode) "
+        params: Dict[str, Any] = {}
+        if generation:
+            query += "WHERE d.content_digest = $gen "
+            params["gen"] = generation
+        query += (
             "RETURN d.pattern_id, d.content_digest, d.title, d.is_stale "
             "ORDER BY d.pattern_id"
         )
+        rows = self._exec(query, params)
         usable = [row for row in rows if not bool(row[3])]
         if not usable:
+            reason = (
+                "No non-stale DomainPatternNode matches the requested source_generation."
+                if generation
+                else "No non-stale DomainPatternNode is persisted."
+            )
             return {
                 "status": "DECIDED",
                 "decision": "NO_KNOWLEDGE_AVAILABLE",
                 "target_id": "",
                 "source_digest": "",
-                "reason": "No non-stale DomainPatternNode is persisted.",
+                "reason": reason,
                 "reader": "LadybugGraphEngine",
                 "evidence_grade": "E1",
                 "e3": 0,
@@ -4498,7 +4786,11 @@ class LadybugGraphEngine:
             "decision": "REVIEW_DOMAIN_PATTERN",
             "target_id": str(pattern_id),
             "source_digest": str(digest or ""),
-            "reason": "First deterministic non-stale domain pattern: " + str(title or pattern_id),
+            "reason": (
+                "First deterministic non-stale domain pattern in requested source_generation: "
+                if generation
+                else "First deterministic non-stale domain pattern: "
+            ) + str(title or pattern_id),
             "reader": "LadybugGraphEngine",
             "evidence_grade": "E1",
             "e3": 0,
@@ -4707,8 +4999,29 @@ class LadybugGraphEngine:
                 w11_id STRING, predicate_version STRING, w_key STRING, module STRING,
                 function STRING, status STRING, evidence STRING, provenance STRING,
                 source_generation STRING, source_revision STRING, scope STRING,
-                imported_at STRING, content_digest STRING, PRIMARY KEY(w11_id))"""
+                imported_at STRING, content_digest STRING, package_digest STRING,
+                checkpoint_seq INT64, source_path STRING, source_line INT64,
+                visibility STRING, PRIMARY KEY(w11_id))"""
         )
+        if not self.read_only:
+            # Add only the W11 source-binding columns; never reset or move a DB.
+            columns = self._table_columns("W11PredicateNode")
+            for name, col_type in (
+                ("package_digest", "STRING"),
+                ("checkpoint_seq", "INT64"),
+                ("source_path", "STRING"),
+                ("source_line", "INT64"),
+                ("visibility", "STRING"),
+            ):
+                if name in columns:
+                    continue
+                try:
+                    self._exec(f"ALTER TABLE W11PredicateNode ADD {name} {col_type}")
+                except Exception as exc:
+                    raise RuntimeError(
+                        f"Ladybug additive W11 schema migration failed for {name}"
+                    ) from exc
+                columns.add(name)
         if hasattr(self, "_table_columns_cache"):
             self._table_columns_cache.clear()
 
@@ -4747,6 +5060,70 @@ class LadybugGraphEngine:
             },
         )
         return receipt_id
+
+    def _cognitive_bridge_receipt(
+        self,
+        *,
+        facts_written: int,
+        facts_rejected: int,
+        provenance: str,
+        source_generation: str,
+        source_revision: str,
+        scope: str,
+        allow_dedicated_cpg: bool,
+    ) -> Tuple[str, str]:
+        """Persist a cognitive receipt without widening the dedicated CPG schema.
+
+        Depth stores retain the historical CPGDepthFactNode receipt.  The
+        dedicated CPG store already owns StoreProvenanceNode, so its receipt is
+        projected there additively instead of creating the depth-only W11 /
+        CPGDepthFactNode tables.  The payload binds counts, generation and the
+        selected-source SHA-256; no commit generation is invented here.
+        """
+        if Path(self.db_path).name.lower() != DEDICATED_CPG_STORE_FILENAME:
+            return self._pkg160_receipt(
+                "COGNITIVE_BRIDGE", facts_written, facts_rejected,
+                provenance=provenance, source_generation=source_generation,
+                source_revision=source_revision, scope=scope,
+            ), "CPGDepthFactNode"
+        if not allow_dedicated_cpg:
+            raise RuntimeError("dedicated CPG cognitive receipt was not enabled")
+        receipt_id = "COGNITIVE-" + hashlib.sha256(
+            "|".join([
+                "COGNITIVE_BRIDGE", str(provenance), str(source_generation),
+                str(source_revision), str(scope),
+            ]).encode("utf-8")
+        ).hexdigest()[:24]
+        payload = {
+            "receipt_id": receipt_id,
+            "fact_kind": "COGNITIVE_BRIDGE",
+            "facts_written": int(facts_written),
+            "facts_rejected": int(facts_rejected),
+            "provenance": str(provenance),
+            "source_generation": str(source_generation),
+            "source_revision": str(source_revision),
+            "scope": str(scope),
+        }
+        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+        digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        self._exec(
+            """MERGE (r:StoreProvenanceNode {store_key: $rid})
+               SET r.host_id = $scope, r.store_id = $store, r.role = 'COGNITIVE_BRIDGE',
+                   r.revision = $rev, r.checkpoint = 0, r.digest = $dig,
+                   r.updated_at = $ts, r.source_generation = $gen,
+                   r.source_path = $prov, r.scope = $scope,
+                   r.facts_written = $written, r.facts_rejected = $rejected,
+                   r.payload_json = $payload""",
+            {
+                "rid": receipt_id, "scope": str(scope), "store": self.db_path.name,
+                "rev": str(source_revision), "dig": digest,
+                "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "gen": str(source_generation), "prov": str(provenance),
+                "written": int(facts_written), "rejected": int(facts_rejected),
+                "payload": canonical,
+            },
+        )
+        return receipt_id, "StoreProvenanceNode"
 
     def ingest_cpg_depth_facts(
         self,
@@ -5001,14 +5378,18 @@ class LadybugGraphEngine:
         cognee_feedback: Optional[Sequence[Dict[str, Any]]] = None,
         dual_graph_nodes: Optional[Sequence[Dict[str, Any]]] = None,
         domain_patterns: Optional[Sequence[Dict[str, Any]]] = None,
+        propertyspec_templates: Optional[Sequence[Dict[str, Any]]] = None,
+        calibration_pairs: Optional[Sequence[Dict[str, Any]]] = None,
         multi_defect_combos: Optional[Sequence[Dict[str, Any]]] = None,
         verified_bounties: Optional[Sequence[Dict[str, Any]]] = None,
+        graphnosis_assertions: Optional[Sequence[Dict[str, Any]]] = None,
         pattern_matches_cpg: Optional[Sequence[Dict[str, Any]]] = None,
         causal_chain_edges: Optional[Sequence[Dict[str, Any]]] = None,
         provenance: str,
         source_generation: str,
         source_revision: str = "",
         scope: str = "",
+        allow_dedicated_cpg: bool = False,
     ) -> Dict[str, Any]:
         """Cognitive bridges ONLY from actually existing stores/receipts.
 
@@ -5019,15 +5400,21 @@ class LadybugGraphEngine:
         """
         if not str(source_generation or "").strip():
             raise UngroundedDepthFactError("CognitiveBridge: source_generation is required")
-        # PKG-160 REVIEW FIX: preflight the store/schema contract BEFORE any
-        # write access (dedicated CPG store -> RuntimeError, zero mutation).
-        self._ensure_pkg160_depth_tables()
+        # Preserve the historical fail-closed default for direct depth writers.
+        # The explicit production CPG bridge opts in and uses the already
+        # existing StoreProvenanceNode receipt instead of depth-only tables.
+        if Path(self.db_path).name.lower() != DEDICATED_CPG_STORE_FILENAME:
+            self._ensure_pkg160_depth_tables()
+        elif not allow_dedicated_cpg:
+            self._ensure_pkg160_depth_tables()  # preflight raises before mutation
         imported_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         stats: Dict[str, Any] = {
             "sophia_episodes": 0, "cognee_feedback": 0, "dual_graph_nodes": 0,
-            "domain_patterns": 0, "multi_defect_combos": 0, "verified_bounties": 0,
+            "domain_patterns": 0, "propertyspec_templates": 0, "calibration_pairs": 0,
+            "multi_defect_combos": 0, "verified_bounties": 0, "graphnosis_assertions": 0,
             "pattern_matches_cpg": 0, "causal_chain_edges": 0,
             "pattern_matches_skipped_missing_endpoint": 0,
+            "pattern_matches_skipped_ambiguous_endpoint": 0,
             "causal_chain_skipped_missing_endpoint": 0,
         }
         for ep in sophia_episodes or []:
@@ -5038,21 +5425,28 @@ class LadybugGraphEngine:
                 """MERGE (e:SophiaEpisode {episode_id: $eid})
                    SET e.topology_hash = $th, e.invariant_id = $inv, e.target_descriptor = $td,
                        e.verdict = $verdict, e.confidence = $conf, e.hit_count = $hits,
+                       e.tokens_saved_estimate = $tokens, e.cot_trajectory = $cot,
                        e.created_at = $created, e.notes = $notes, e.negative_cache = $neg,
                        e.content_digest = $dig, e.source_path = $prov,
-                       e.source_revision = $rev""",
+                       e.source_revision = $rev, e.payload_json = $payload,
+                       e.imported_at = $ts, e.is_stale = $stale""",
                 {
                     "eid": episode_id, "th": str(ep.get("topology_hash") or ""),
                     "inv": str(ep.get("invariant_id") or ""),
                     "td": str(ep.get("target_descriptor") or ""),
                     "verdict": str(ep.get("verdict") or ""),
                     "conf": float(ep.get("confidence") or 0.0),
+                    "tokens": int(ep.get("tokens_saved_estimate") or 0),
                     "hits": int(ep.get("hit_count") or 0),
                     "created": str(ep.get("created_at") or ""),
                     "notes": str(ep.get("notes") or "")[:500],
+                    "cot": str(ep.get("cot_trajectory") or ""),
                     "neg": bool(ep.get("negative_cache", False)),
-                    "dig": str(source_generation), "prov": str(provenance),
+                    "dig": str(source_generation),
+                    "prov": str(ep.get("source_path") or provenance),
                     "rev": str(source_revision), "ts": imported_at,
+                    "payload": str(ep.get("payload_json") or json.dumps(ep, sort_keys=True, default=str)),
+                    "stale": _coerce_bool_honest(ep.get("is_stale")),
                 },
             )
             stats["sophia_episodes"] += 1
@@ -5065,14 +5459,20 @@ class LadybugGraphEngine:
                    SET c.strategy_arm = $arm, c.failure_category = $cat,
                        c.ucb1_penalty_delta = $delta, c.consecutive_contradictions = $cc,
                        c.harness_repair_rule = $rule, c.content_digest = $dig,
-                       c.source_path = $prov, c.imported_at = $ts""",
+                       c.source_path = $prov, c.source_revision = $rev,
+                       c.payload_json = $payload, c.imported_at = $ts,
+                       c.is_stale = $stale""",
                 {
                     "iid": insight_id, "arm": str(insight.get("strategy_arm") or ""),
                     "cat": str(insight.get("failure_category") or ""),
                     "delta": float(insight.get("ucb1_penalty_delta") or 0.0),
                     "cc": int(insight.get("consecutive_contradictions") or 0),
                     "rule": str(insight.get("harness_repair_rule") or "")[:500],
-                    "dig": str(source_generation), "prov": str(provenance), "ts": imported_at,
+                    "dig": str(source_generation),
+                    "prov": str(insight.get("source_path") or provenance),
+                    "rev": str(source_revision), "ts": imported_at,
+                    "payload": str(insight.get("payload_json") or json.dumps(insight, sort_keys=True, default=str)),
+                    "stale": _coerce_bool_honest(insight.get("is_stale")),
                 },
             )
             stats["cognee_feedback"] += 1
@@ -5084,7 +5484,10 @@ class LadybugGraphEngine:
                 """MERGE (d:DualGraphNode {node_id: $nid})
                    SET d.graph_plane = $plane, d.map_layer = $layer, d.node_label = $label,
                        d.protocol_name = $proto, d.package_version = $ver, d.channel = $chan,
-                       d.title = $title, d.properties_json = $props, d.content_sha256 = $sha""",
+                       d.title = $title, d.properties_json = $props, d.content_sha256 = $sha,
+                       d.content_digest = $dig, d.source_path = $prov,
+                       d.source_revision = $rev, d.payload_json = $payload,
+                       d.imported_at = $ts, d.is_stale = $stale""",
                 {
                     "nid": node_id, "plane": str(node.get("graph_plane") or ""),
                     "layer": str(node.get("map_layer") or ""), "label": str(node.get("node_label") or ""),
@@ -5092,6 +5495,11 @@ class LadybugGraphEngine:
                     "chan": str(node.get("channel") or ""), "title": str(node.get("title") or ""),
                     "props": str(node.get("properties_json") or "")[:2000],
                     "sha": str(node.get("content_sha256") or hashlib.sha256(str(node_id).encode("utf-8")).hexdigest()),
+                    "dig": str(source_generation),
+                    "prov": str(node.get("source_path") or provenance),
+                    "rev": str(source_revision), "ts": imported_at,
+                    "payload": str(node.get("payload_json") or json.dumps(node, sort_keys=True, default=str)),
+                    "stale": _coerce_bool_honest(node.get("is_stale")),
                 },
             )
             stats["dual_graph_nodes"] += 1
@@ -5099,14 +5507,24 @@ class LadybugGraphEngine:
             pattern_id = str(pattern.get("pattern_id") or "").strip()
             if not pattern_id:
                 continue
+            target_cpg_assignment = (
+                "p.target_cpg_id = $cpg,"
+                if str(pattern.get("target_cpg_id") or "").strip()
+                else ""
+            )
+            is_stale_assignment = (
+                "p.is_stale = $stale," if "is_stale" in pattern else ""
+            )
             self._exec(
-                """MERGE (p:DomainPatternNode {pattern_id: $pid})
+                f"""MERGE (p:DomainPatternNode {{pattern_id: $pid}})
                    SET p.pattern_code = $code, p.category = $cat, p.title = $title,
                        p.entry_protocol = $proto, p.module_name = $mod, p.function_name = $fn,
                        p.triplet_channel = $chan, p.move_defect_class = $cls, p.severity = $sev,
-                       p.formal_invariant = $inv, p.target_cpg_id = $cpg,
+                       p.formal_invariant = $inv, {target_cpg_assignment}
+                       {is_stale_assignment}
                        p.content_digest = $dig, p.source_path = $prov,
-                       p.source_revision = $rev, p.imported_at = $ts, p.is_stale = false""",
+                       p.source_revision = $rev, p.payload_json = $payload,
+                       p.imported_at = $ts""",
                 {
                     "pid": pattern_id, "code": str(pattern.get("pattern_code") or ""),
                     "cat": str(pattern.get("category") or ""), "title": str(pattern.get("title") or ""),
@@ -5114,11 +5532,77 @@ class LadybugGraphEngine:
                     "fn": str(pattern.get("function_name") or ""), "chan": str(pattern.get("triplet_channel") or ""),
                     "cls": str(pattern.get("move_defect_class") or ""), "sev": str(pattern.get("severity") or ""),
                     "inv": str(pattern.get("formal_invariant") or ""), "cpg": str(pattern.get("target_cpg_id") or ""),
-                    "dig": str(source_generation), "prov": str(provenance),
+                    "dig": str(source_generation),
+                    "prov": str(pattern.get("source_path") or provenance),
                     "rev": str(source_revision), "ts": imported_at,
+                    "stale": _coerce_bool_honest(pattern.get("is_stale")),
+                    "payload": str(pattern.get("payload_json") or json.dumps(pattern, sort_keys=True, default=str)),
                 },
             )
             stats["domain_patterns"] += 1
+        for template in propertyspec_templates or []:
+            template_id = str(template.get("template_id") or "").strip()
+            if not template_id:
+                continue
+            self._exec(
+                """MERGE (t:PropertySpecTemplateNode {template_id: $tid})
+                   SET t.property_id = $pid, t.template_name = $name,
+                       t.touch_channel = $chan, t.move_defect_class = $cls,
+                       t.transition_scope = $scope, t.canonical_target_fn = $fn,
+                       t.compiler_status = $compiler, t.content_digest = $dig,
+                       t.source_path = $prov, t.source_revision = $rev,
+                       t.payload_json = $payload, t.imported_at = $ts,
+                       t.is_stale = $stale""",
+                {
+                    "tid": template_id, "pid": str(template.get("property_id") or ""),
+                    "name": str(template.get("template_name") or ""),
+                    "chan": str(template.get("touch_channel") or ""),
+                    "cls": str(template.get("move_defect_class") or ""),
+                    "scope": str(template.get("transition_scope") or ""),
+                    "fn": str(template.get("canonical_target_fn") or ""),
+                    "compiler": str(template.get("compiler_status") or ""),
+                    "dig": str(source_generation),
+                    "prov": str(template.get("source_path") or provenance),
+                    "rev": str(source_revision), "ts": imported_at,
+                    "payload": str(template.get("payload_json") or json.dumps(template, sort_keys=True, default=str)),
+                    "stale": _coerce_bool_honest(template.get("is_stale")),
+                },
+            )
+            stats["propertyspec_templates"] += 1
+        for pair in calibration_pairs or []:
+            calibration_id = str(pair.get("calibration_id") or "").strip()
+            if not calibration_id:
+                continue
+            raw_loss = pair.get("historical_loss_usd")
+            raw_fp = pair.get("patched_false_positive_count")
+            self._exec(
+                """MERGE (c:CalibrationPairNode {calibration_id: $cid})
+                   SET c.protocol_name = $proto, c.pattern_code = $code,
+                       c.template_id = $tid, c.title = $title,
+                       c.vuln_package_digest = $vuln, c.patched_package_digest = $patched,
+                       c.historical_loss_usd = $loss, c.patched_false_positive_count = $fp,
+                       c.phase6_gate_passed = $gate, c.content_digest = $dig,
+                       c.source_path = $prov, c.source_revision = $rev,
+                       c.payload_json = $payload, c.imported_at = $ts,
+                       c.is_stale = $stale""",
+                {
+                    "cid": calibration_id, "proto": str(pair.get("protocol_name") or ""),
+                    "code": str(pair.get("pattern_code") or ""),
+                    "tid": str(pair.get("template_id") or ""),
+                    "title": str(pair.get("title") or ""),
+                    "vuln": str(pair.get("vuln_package_digest") or ""),
+                    "patched": str(pair.get("patched_package_digest") or ""),
+                    "loss": float(raw_loss) if raw_loss not in (None, "") else None,
+                    "fp": int(raw_fp) if raw_fp not in (None, "") else None,
+                    "gate": _coerce_bool_honest(pair.get("phase6_gate_passed")),
+                    "dig": str(source_generation),
+                    "prov": str(pair.get("source_path") or provenance),
+                    "rev": str(source_revision), "ts": imported_at,
+                    "payload": str(pair.get("payload_json") or json.dumps(pair, sort_keys=True, default=str)),
+                    "stale": _coerce_bool_honest(pair.get("is_stale")),
+                },
+            )
+            stats["calibration_pairs"] += 1
         for combo in multi_defect_combos or []:
             combo_id = str(combo.get("combo_id") or "").strip()
             if not combo_id:
@@ -5132,7 +5616,8 @@ class LadybugGraphEngine:
                        m.linked_template_id = $ltid, m.bounty_quality_score = $bqs,
                        m.ucb1_bandit_score = $ucb, m.content_digest = $dig,
                        m.source_path = $prov, m.source_revision = $rev,
-                       m.imported_at = $ts, m.is_stale = false""",
+                       m.payload_json = $payload, m.imported_at = $ts,
+                       m.is_stale = $stale""",
                 {
                     "cid": combo_id, "tier": str(combo.get("tier") or ""),
                     "c1": str(combo.get("class_1_producer") or ""), "c2": str(combo.get("class_2_propagator") or ""),
@@ -5142,8 +5627,11 @@ class LadybugGraphEngine:
                     "ltid": str(combo.get("linked_template_id") or ""),
                     "bqs": float(combo.get("bounty_quality_score") or 0.0),
                     "ucb": float(combo.get("ucb1_bandit_score") or 0.0),
-                    "dig": str(source_generation), "prov": str(provenance),
+                    "dig": str(source_generation),
+                    "prov": str(combo.get("source_path") or provenance),
                     "rev": str(source_revision), "ts": imported_at,
+                    "payload": str(combo.get("payload_json") or json.dumps(combo, sort_keys=True, default=str)),
+                    "stale": _coerce_bool_honest(combo.get("is_stale")),
                 },
             )
             stats["multi_defect_combos"] += 1
@@ -5151,18 +5639,50 @@ class LadybugGraphEngine:
             bounty_id = str(bounty.get("bounty_id") or "").strip()
             if not bounty_id:
                 continue
+            raw_p_score = bounty.get("p_score")
+            # Missing probability is NULL, never a fabricated measured zero.
+            p_score = float(raw_p_score) if raw_p_score not in (None, "") else None
             self._exec(
                 """MERGE (v:VerifiedBounty {bounty_id: $bid})
                    SET v.protocol_name = $proto, v.defect_class = $cls, v.p_score = $p,
-                       v.content_digest = $dig, v.source_path = $prov""",
+                       v.content_digest = $dig, v.source_path = $prov,
+                       v.source_revision = $rev, v.payload_json = $payload,
+                       v.imported_at = $ts, v.is_stale = $stale""",
                 {
                     "bid": bounty_id, "proto": str(bounty.get("protocol_name") or ""),
                     "cls": str(bounty.get("defect_class") or ""),
-                    "p": float(bounty.get("p_score") or 0.0),
-                    "dig": str(source_generation), "prov": str(provenance),
+                    "p": p_score,
+                    "dig": str(source_generation),
+                    "prov": str(bounty.get("source_path") or provenance),
+                    "rev": str(source_revision), "ts": imported_at,
+                    "payload": str(bounty.get("payload_json") or json.dumps(bounty, sort_keys=True, default=str)),
+                    "stale": _coerce_bool_honest(bounty.get("is_stale")),
                 },
             )
             stats["verified_bounties"] += 1
+        for assertion in graphnosis_assertions or []:
+            verification_id = str(
+                assertion.get("verification_id") or assertion.get("assertion_id") or ""
+            ).strip()
+            if not verification_id:
+                continue
+            self._exec(
+                """MERGE (v:VerificationNode {verification_id: $vid})
+                   SET v.verdict = $verdict, v.content_digest = $dig,
+                       v.is_stale = $stale, v.source_path = $prov,
+                       v.source_revision = $rev, v.payload_json = $payload,
+                       v.imported_at = $ts""",
+                {
+                    "vid": verification_id,
+                    "verdict": str(assertion.get("status") or assertion.get("verdict") or ""),
+                    "dig": str(source_generation),
+                    "stale": str(assertion.get("status") or "").upper() == "STALE",
+                    "prov": str(assertion.get("source_path") or provenance),
+                    "rev": str(source_revision), "ts": imported_at,
+                    "payload": str(assertion.get("payload_json") or json.dumps(assertion, sort_keys=True, default=str)),
+                },
+            )
+            stats["graphnosis_assertions"] += 1
         for match in pattern_matches_cpg or []:
             pattern_id = str(match.get("pattern_id") or "").strip()
             cpg_id = str(match.get("cpg_id") or "").strip()
@@ -5203,19 +5723,24 @@ class LadybugGraphEngine:
                 {"src": src_class, "dst": dst_class, "ctype": str(chain.get("causal_type") or "")},
             )
             stats["causal_chain_edges"] += 1
-        written = sum(v for k, v in stats.items() if not k.endswith("missing_endpoint"))
-        rejected = sum(v for k, v in stats.items() if k.endswith("missing_endpoint"))
-        receipt_id = self._pkg160_receipt(
-            "COGNITIVE_BRIDGE",
-            written,
-            rejected,
+        skipped_keys = ("missing_endpoint", "ambiguous_endpoint")
+        written = sum(v for k, v in stats.items() if not k.endswith(skipped_keys))
+        rejected = sum(v for k, v in stats.items() if k.endswith(skipped_keys))
+        receipt_id, receipt_table = self._cognitive_bridge_receipt(
+            facts_written=written,
+            facts_rejected=rejected,
             provenance=provenance,
             source_generation=source_generation,
             source_revision=source_revision,
             scope=scope,
+            allow_dedicated_cpg=allow_dedicated_cpg,
         )
-        return {"status": "WRITTEN", **stats, "receipt_id": receipt_id,
-                "provenance": str(provenance), "source_generation": str(source_generation)}
+        return {
+            "status": "WRITTEN", **stats, "receipt_id": receipt_id,
+            "receipt_table": receipt_table,
+            "provenance": str(provenance), "source_generation": str(source_generation),
+            "source_revision": str(source_revision), "scope": str(scope),
+        }
 
     def ingest_w11_predicate_state(
         self,
@@ -5227,6 +5752,7 @@ class LadybugGraphEngine:
         source_generation: str = "",
         source_revision: str = "",
         scope: str = "",
+        require_canonical_public_entry: bool = False,
     ) -> Dict[str, Any]:
         """W11 as a SEPARATE versioned predicate (never mixed into W1..W10).
 
@@ -5236,7 +5762,6 @@ class LadybugGraphEngine:
         by read_w11_predicate_state() -- it is never silently counted as
         productive coverage.
         """
-        self._ensure_pkg160_depth_tables()
         imported_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         status_u = str(status or "").strip().upper()
         if rows:
@@ -5244,83 +5769,226 @@ class LadybugGraphEngine:
                 raise UngroundedDepthFactError("W11: OPEN status cannot carry rows")
             if not str(provenance or "").strip() or not str(source_generation or "").strip():
                 raise UngroundedDepthFactError("W11: rows require provenance and source_generation")
-        written = 0
+        if require_canonical_public_entry:
+            tool = str(provenance or "").strip().lower()
+            if tool not in W11_GROUNDED_VISIBILITY_TOOLS:
+                raise UngroundedDepthFactError(
+                    f"W11: provenance '{provenance}' cannot ground source visibility"
+                )
+            if not rows or not str(source_revision or "").strip() or not str(scope or "").strip():
+                raise UngroundedDepthFactError(
+                    "W11: canonical rows require source_revision, package scope and non-empty rows"
+                )
+        prepared_rows: List[Dict[str, Any]] = []
+        seen_ids: set[str] = set()
         for row in rows or []:
             w_key = str(row.get("w_key") or "").strip()
             if not w_key or w_key == W11_STATUS_ROW_KEY:
                 continue
-            w11_id = "W11-" + hashlib.sha256(
-                "|".join([
-                    W11_PREDICATE_VERSION, w_key,
-                    str(row.get("module") or ""), str(row.get("function") or ""),
-                    str(source_generation),
-                ]).encode("utf-8")
-            ).hexdigest()[:20]
-            self._exec(
-                """MERGE (w:W11PredicateNode {w11_id: $wid})
-                   SET w.predicate_version = $ver, w.w_key = $key, w.module = $mod,
-                       w.function = $fn, w.status = 'SOURCED', w.evidence = $ev,
-                       w.provenance = $prov, w.source_generation = $gen,
-                       w.source_revision = $rev, w.scope = $scope, w.imported_at = $ts""",
-                {
-                    "wid": w11_id, "ver": W11_PREDICATE_VERSION, "key": w_key,
-                    "mod": str(row.get("module") or ""), "fn": str(row.get("function") or ""),
-                    "ev": str(row.get("evidence") or "")[:1000], "prov": str(provenance),
-                    "gen": str(source_generation), "rev": str(source_revision),
-                    "scope": str(scope), "ts": imported_at,
-                },
-            )
-            written += 1
-        if status_u == "OPEN":
-            status_id = "W11-STATUS-" + hashlib.sha256(
-                f"{W11_PREDICATE_VERSION}|{scope}|OPEN".encode("utf-8")
-            ).hexdigest()[:20]
-            self._exec(
-                """MERGE (w:W11PredicateNode {w11_id: $wid})
-                   SET w.predicate_version = $ver, w.w_key = $key, w.status = 'OPEN',
-                       w.evidence = $ev, w.scope = $scope, w.imported_at = $ts""",
-                {
-                    "wid": status_id, "ver": W11_PREDICATE_VERSION,
-                    "key": W11_STATUS_ROW_KEY, "ev": str(open_reason or "fachliche Quelle fehlt")[:1000],
-                    "scope": str(scope), "ts": imported_at,
-                },
-            )
+            package_digest = str(row.get("package_digest") or "").strip().lower()
+            checkpoint_seq = row.get("checkpoint_seq")
+            source_path = str(row.get("source_path") or "").strip()
+            source_line = row.get("source_line")
+            visibility = str(row.get("visibility") or "").strip()
+            if require_canonical_public_entry:
+                if w_key != W11_PUBLIC_PACKAGE_ENTRY:
+                    raise UngroundedDepthFactError(
+                        f"W11: non-canonical predicate '{w_key}' refused"
+                    )
+                if (
+                    not re.fullmatch(r"[0-9a-f]{64}", package_digest)
+                    or type(checkpoint_seq) is not int
+                    or checkpoint_seq <= 0
+                    or not source_path
+                    or type(source_line) is not int
+                    or source_line <= 0
+                    or not visibility
+                    or not str(row.get("module") or "").strip()
+                    or not str(row.get("function") or "").strip()
+                    or not str(row.get("evidence") or "").strip()
+                ):
+                    raise UngroundedDepthFactError(
+                        "W11: every canonical row requires package_digest, checkpoint_seq, "
+                        "source path/line, visibility, module, function and evidence"
+                    )
+                try:
+                    evidence_object = json.loads(str(row.get("evidence") or ""))
+                except ValueError as exc:
+                    raise UngroundedDepthFactError(
+                        "W11: canonical evidence must be a structured JSON object"
+                    ) from exc
+                if not isinstance(evidence_object, dict) or not re.fullmatch(
+                    r"[0-9a-f]{64}", str(evidence_object.get("source_sha256") or "")
+                ):
+                    raise UngroundedDepthFactError(
+                        "W11: structured evidence requires source_sha256"
+                    )
+                if (
+                    evidence_object.get("source_path") != source_path
+                    or evidence_object.get("source_line") != source_line
+                    or evidence_object.get("visibility") != visibility
+                    or evidence_object.get("function_id")
+                    != f"{scope}::{str(row.get('module') or '')}::{str(row.get('function') or '')}"
+                ):
+                    raise UngroundedDepthFactError(
+                        "W11: structured evidence does not match the persisted source fields"
+                    )
+            checkpoint_value = int(checkpoint_seq) if type(checkpoint_seq) is int else 0
+            source_line_value = int(source_line) if type(source_line) is int else 0
+            prepared = {
+                "predicate_version": W11_PREDICATE_VERSION,
+                "w_key": w_key,
+                "module": str(row.get("module") or ""),
+                "function": str(row.get("function") or ""),
+                "status": "SOURCED",
+                "evidence": str(row.get("evidence") or ""),
+                "provenance": str(provenance),
+                "source_generation": str(source_generation),
+                "source_revision": str(source_revision),
+                "scope": str(scope),
+                "package_digest": package_digest,
+                "checkpoint_seq": checkpoint_value,
+                "source_path": source_path,
+                "source_line": source_line_value,
+                "visibility": visibility,
+            }
+            prepared["content_digest"] = compute_w11_row_content_digest(prepared)
+            prepared["w11_id"] = compute_w11_row_id(prepared)
+            if require_canonical_public_entry and prepared["w11_id"] in seen_ids:
+                raise UngroundedDepthFactError(
+                    f"W11: duplicate canonical row identity {prepared['w11_id']}"
+                )
+            seen_ids.add(prepared["w11_id"])
+            prepared_rows.append(prepared)
+
+        # All rows and evidence are validated before schema/data mutation.
+        self._ensure_pkg160_depth_tables()
+        self._exec("BEGIN TRANSACTION")
+        try:
+            for prepared in prepared_rows:
+                self._exec(
+                    """MERGE (w:W11PredicateNode {w11_id: $wid})
+                       SET w.predicate_version = $ver, w.w_key = $key, w.module = $mod,
+                           w.function = $fn, w.status = 'SOURCED', w.evidence = $ev,
+                           w.provenance = $prov, w.source_generation = $gen,
+                           w.source_revision = $rev, w.scope = $scope, w.imported_at = $ts,
+                           w.content_digest = $dig, w.package_digest = $pkg,
+                           w.checkpoint_seq = $cp, w.source_path = $path,
+                           w.source_line = $line, w.visibility = $vis""",
+                    {
+                        "wid": prepared["w11_id"], "ver": prepared["predicate_version"],
+                        "key": prepared["w_key"], "mod": prepared["module"],
+                        "fn": prepared["function"], "ev": prepared["evidence"],
+                        "prov": prepared["provenance"], "gen": prepared["source_generation"],
+                        "rev": prepared["source_revision"], "scope": prepared["scope"],
+                        "ts": imported_at, "dig": prepared["content_digest"],
+                        "pkg": prepared["package_digest"], "cp": prepared["checkpoint_seq"],
+                        "path": prepared["source_path"], "line": prepared["source_line"],
+                        "vis": prepared["visibility"],
+                    },
+                )
+            if status_u == "OPEN":
+                status_id = "W11-STATUS-" + hashlib.sha256(
+                    f"{W11_PREDICATE_VERSION}|{scope}|OPEN".encode("utf-8")
+                ).hexdigest()[:20]
+                self._exec(
+                    """MERGE (w:W11PredicateNode {w11_id: $wid})
+                       SET w.predicate_version = $ver, w.w_key = $key, w.status = 'OPEN',
+                           w.evidence = $ev, w.scope = $scope, w.imported_at = $ts""",
+                    {
+                        "wid": status_id, "ver": W11_PREDICATE_VERSION,
+                        "key": W11_STATUS_ROW_KEY,
+                        "ev": str(open_reason or "fachliche Quelle fehlt"),
+                        "scope": str(scope), "ts": imported_at,
+                    },
+                )
+            self._exec("COMMIT")
+        except BaseException:
+            try:
+                self._exec("ROLLBACK")
+            except Exception as rollback_exc:
+                raise RuntimeError("W11 transaction and rollback both failed") from rollback_exc
+            raise
+        written = len(prepared_rows)
         final_status = "SOURCED" if written else (status_u or "OPEN")
         return {
             "predicate_version": W11_PREDICATE_VERSION,
             "status": final_status,
             "rows_written": written,
+            "row_ids": [row["w11_id"] for row in prepared_rows],
+            "row_digests": [row["content_digest"] for row in prepared_rows],
+            "transactional": True,
             "open_reason": str(open_reason or "") if final_status == "OPEN" else "",
+            "provenance": str(provenance),
+            "source_generation": str(source_generation),
+            "source_revision": str(source_revision),
+            "scope": str(scope),
         }
 
     def read_w11_predicate_state(self) -> Dict[str, Any]:
         """Reader for the separate versioned W11 predicate (never W1..W10)."""
         try:
-            rows = self._exec(
-                "MATCH (w:W11PredicateNode) RETURN w.w11_id, w.predicate_version, w.w_key, "
-                "w.module, w.function, w.status, w.evidence, w.provenance, w.source_generation, "
-                "w.source_revision, w.scope ORDER BY w.w11_id"
+            columns = self._table_columns("W11PredicateNode")
+            selected = [
+                "w11_id", "predicate_version", "w_key", "module", "function",
+                "status", "evidence", "provenance", "source_generation",
+                "source_revision", "scope", "imported_at", "content_digest",
+            ]
+            selected.extend(
+                name for name in (
+                    "package_digest", "checkpoint_seq", "source_path",
+                    "source_line", "visibility",
+                ) if name in columns
             )
-        except Exception:
-            return {"predicate_version": W11_PREDICATE_VERSION, "status": "MISSING", "rows": []}
+            rows = self._exec(
+                "MATCH (w:W11PredicateNode) RETURN "
+                + ", ".join("w." + name for name in selected)
+                + " ORDER BY w.w11_id"
+            )
+        except Exception as exc:
+            if "does not exist" in str(exc).lower():
+                return {"predicate_version": W11_PREDICATE_VERSION, "status": "MISSING", "rows": []}
+            raise
         records = [
             {
-                "w11_id": str(r[0]), "predicate_version": str(r[1]), "w_key": str(r[2]),
-                "module": str(r[3]), "function": str(r[4]), "status": str(r[5]),
-                "evidence": str(r[6]), "provenance": str(r[7]),
-                "source_generation": str(r[8]), "source_revision": str(r[9]),
-                "scope": str(r[10]),
+                name: (
+                    int(value) if name in {"checkpoint_seq", "source_line"} and value is not None
+                    else ("" if value is None else str(value))
+                )
+                for name, value in zip(selected, r)
             }
             for r in rows
         ]
+        for record in records:
+            record.setdefault("package_digest", "")
+            record.setdefault("checkpoint_seq", 0)
+            record.setdefault("source_path", "")
+            record.setdefault("source_line", 0)
+            record.setdefault("visibility", "")
         status_rows = [r for r in records if r["w_key"] == W11_STATUS_ROW_KEY]
         sourced = [r for r in records if r["w_key"] != W11_STATUS_ROW_KEY]
+        for record in sourced:
+            record["computed_content_digest"] = compute_w11_row_content_digest(record)
+            record["content_digest_valid"] = (
+                bool(record.get("content_digest"))
+                and record["computed_content_digest"] == record.get("content_digest")
+            )
+            record["computed_w11_id"] = compute_w11_row_id(record)
+            record["w11_id_valid"] = record["computed_w11_id"] == record.get("w11_id")
         # PKG161-CODERABBIT: the ACTIVE status per scope is decided by the
         # NEWEST record of that scope (historical rows are retained but never
         # override a newer OPEN report).
         scopes: Dict[str, str] = {}
         open_reasons: Dict[str, str] = {}
-        ordered = sorted(records, key=lambda r: str(r.get("imported_at") or ""))
+        # Timestamps have second precision. An OPEN row wins a same-second tie.
+        ordered = sorted(
+            records,
+            key=lambda r: (
+                str(r.get("imported_at") or ""),
+                1 if r["w_key"] == W11_STATUS_ROW_KEY else 0,
+                str(r.get("w11_id") or ""),
+            ),
+        )
         for record in ordered:
             scope_key = record.get("scope") or ""
             if record["w_key"] == W11_STATUS_ROW_KEY:
@@ -5395,6 +6063,10 @@ class LadybugGraphEngine:
             upgrade_sample = []
         return {
             "counts": {
+                "cpg_nodes": _count("MATCH (c:CpgNode) RETURN count(c)"),
+                "ast_nodes": _count("MATCH (a:AstNode) RETURN count(a)"),
+                "ast_child_edges": _count("MATCH ()-[r:AST_CHILD]->() RETURN count(r)"),
+                "cfg_blocks": _count("MATCH (b:CfgBlock) RETURN count(b)"),
                 "cfg_next_edges": _count("MATCH ()-[r:CFG_NEXT]->() RETURN count(r)"),
                 "data_dep_edges": _count("MATCH ()-[r:DATA_DEP]->() RETURN count(r)"),
                 "taint_flows": _count("MATCH (t:TaintFlow) RETURN count(t)"),
@@ -5408,14 +6080,157 @@ class LadybugGraphEngine:
                 "cognee_feedback_nodes": _count("MATCH (c:CogneeFeedbackNode) RETURN count(c)"),
                 "dual_graph_nodes": _count("MATCH (d:DualGraphNode) RETURN count(d)"),
                 "domain_pattern_nodes": _count("MATCH (p:DomainPatternNode) RETURN count(p)"),
+                "propertyspec_templates": _count("MATCH (p:PropertySpecTemplateNode) RETURN count(p)"),
+                "calibration_pairs": _count("MATCH (c:CalibrationPairNode) RETURN count(c)"),
                 "multi_defect_combo_nodes": _count("MATCH (m:MultiDefectComboNode) RETURN count(m)"),
                 "verified_bounties": _count("MATCH (v:VerifiedBounty) RETURN count(v)"),
+                "graphnosis_assertions": _count("MATCH (v:VerificationNode) RETURN count(v)"),
                 "pattern_matches_cpg": _count("MATCH ()-[r:PATTERN_MATCHES_CPG]->() RETURN count(r)"),
                 "causal_chain_edges": _count("MATCH ()-[r:CausalChainEdge]->() RETURN count(r)"),
             },
             "receipts": receipts,
             "upgrade_history_sample": upgrade_sample,
             "w11": self.read_w11_predicate_state(),
+        }
+
+    def read_cognitive_bridge_state(
+        self,
+        *,
+        source_generation: str = "",
+        source_revision: str = "",
+        scope: str = "",
+    ) -> Dict[str, Any]:
+        """Read cognitive counts, generation/SHA binding and reader effect.
+
+        Missing tables are honest measured zeros only when Ladybug reports that
+        the table does not exist.  Every other query error propagates; a broken
+        reader can therefore never be misreported as an empty productive graph.
+        """
+        specs = {
+            "sophia_episodes": ("SophiaEpisode", "episode_id"),
+            "cognee_feedback": ("CogneeFeedbackNode", "insight_id"),
+            "dual_graph_nodes": ("DualGraphNode", "node_id"),
+            "domain_patterns": ("DomainPatternNode", "pattern_id"),
+            "propertyspec_templates": ("PropertySpecTemplateNode", "template_id"),
+            "calibration_pairs": ("CalibrationPairNode", "calibration_id"),
+            "multi_defect_combos": ("MultiDefectComboNode", "combo_id"),
+            "verified_bounties": ("VerifiedBounty", "bounty_id"),
+            "graphnosis_assertions": ("VerificationNode", "verification_id"),
+        }
+
+        def _rows(query: str, params: Optional[Dict[str, Any]] = None) -> List[List[Any]]:
+            try:
+                return self._exec(query, params or {})
+            except Exception as exc:
+                if "does not exist" in str(exc).lower():
+                    return []
+                raise
+
+        def _count(query: str, params: Optional[Dict[str, Any]] = None) -> int:
+            rows = _rows(query, params)
+            return int(rows[0][0]) if rows else 0
+
+        counts = {
+            key: _count(f"MATCH (n:{label}) RETURN count(n)")
+            for key, (label, _id_field) in specs.items()
+        }
+        counts["pattern_matches_cpg"] = _count(
+            "MATCH ()-[r:PATTERN_MATCHES_CPG]->() RETURN count(r)"
+        )
+        generation_counts = {
+            key: _count(
+                f"MATCH (n:{label}) WHERE n.content_digest = $gen RETURN count(n)",
+                {"gen": str(source_generation)},
+            )
+            for key, (label, _id_field) in specs.items()
+        }
+        generation_counts["pattern_matches_cpg"] = _count(
+            "MATCH ()-[r:PATTERN_MATCHES_CPG]->() "
+            "WHERE r.content_digest = $gen RETURN count(r)",
+            {"gen": str(source_generation)},
+        )
+        revision_mismatches: Dict[str, int] = {}
+        if source_revision:
+            for key, (label, _id_field) in specs.items():
+                revision_mismatches[key] = _count(
+                    f"MATCH (n:{label}) WHERE n.content_digest = $gen "
+                    "AND coalesce(n.source_revision, '') <> $rev RETURN count(n)",
+                    {"gen": str(source_generation), "rev": str(source_revision)},
+                )
+        receipts: List[Dict[str, Any]] = []
+        for row in _rows(
+            "MATCH (r:StoreProvenanceNode) WHERE r.role = 'COGNITIVE_BRIDGE' "
+            "AND r.source_generation = $gen AND r.revision = $rev AND r.scope = $scope "
+            "RETURN r.store_key, r.source_generation, r.revision, r.scope, "
+            "r.facts_written, r.facts_rejected, r.digest",
+            {"gen": str(source_generation), "rev": str(source_revision), "scope": str(scope)},
+        ):
+            receipts.append({
+                "receipt_id": str(row[0]), "receipt_table": "StoreProvenanceNode",
+                "source_generation": str(row[1]), "source_revision": str(row[2]),
+                "scope": str(row[3]), "facts_written": int(row[4] or 0),
+                "facts_rejected": int(row[5] or 0), "digest": str(row[6]),
+            })
+        for row in _rows(
+            "MATCH (r:CPGDepthFactNode) WHERE r.fact_kind = 'COGNITIVE_BRIDGE' "
+            "AND r.source_generation = $gen AND r.source_revision = $rev AND r.scope = $scope "
+            "RETURN r.receipt_id, r.source_generation, r.source_revision, r.scope, "
+            "r.facts_written, r.facts_rejected, r.content_digest",
+            {"gen": str(source_generation), "rev": str(source_revision), "scope": str(scope)},
+        ):
+            receipts.append({
+                "receipt_id": str(row[0]), "receipt_table": "CPGDepthFactNode",
+                "source_generation": str(row[1]), "source_revision": str(row[2]),
+                "scope": str(row[3]), "facts_written": int(row[4] or 0),
+                "facts_rejected": int(row[5] or 0), "digest": str(row[6]),
+            })
+        return {
+            "counts": counts,
+            "generation_counts": generation_counts,
+            "revision_mismatches": revision_mismatches,
+            "receipts": receipts,
+            "effect": self.derive_knowledge_next_decision(
+                source_generation=str(source_generation)
+            ),
+        }
+
+    def verify_cognitive_bridge_readback(
+        self,
+        *,
+        expected: Dict[str, int],
+        source_generation: str,
+        source_revision: str,
+        scope: str,
+        require_effect: bool,
+    ) -> Dict[str, Any]:
+        """Fail closed unless every selected fact and its receipt is readable."""
+        state = self.read_cognitive_bridge_state(
+            source_generation=source_generation,
+            source_revision=source_revision,
+            scope=scope,
+        )
+        mismatches = []
+        for key, expected_count in sorted(expected.items()):
+            actual = int(state["generation_counts"].get(key, 0))
+            if actual != int(expected_count):
+                mismatches.append({"fact": key, "expected": int(expected_count), "actual": actual})
+        revision_errors = {
+            key: value for key, value in state["revision_mismatches"].items() if value
+        }
+        effect = state["effect"]
+        effect_ok = (
+            effect.get("decision") == "REVIEW_DOMAIN_PATTERN"
+            and bool(str(effect.get("target_id") or "").strip())
+        ) if require_effect else True
+        ok = not mismatches and not revision_errors and bool(state["receipts"]) and effect_ok
+        return {
+            "ok": ok,
+            "status": "VERIFIED" if ok else "READBACK_MISMATCH",
+            "mismatches": mismatches,
+            "revision_mismatches": revision_errors,
+            "receipt_verified": bool(state["receipts"]),
+            "effect_verified": effect_ok,
+            "reader": state,
         }
 
     def _l2_effect_snapshot(self) -> Dict[str, Any]:

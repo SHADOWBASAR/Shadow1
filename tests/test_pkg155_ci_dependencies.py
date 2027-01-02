@@ -83,6 +83,23 @@ def test_ci_lists_cover_pkg162_python_and_native_contracts() -> None:
             )
 
 
+def test_azure_python_job_checks_out_the_exact_source_before_pytest() -> None:
+    """ADO47 regression: the Python stage must not reuse a stale agent tree."""
+    pipelines = (REPO_ROOT / "azure-pipelines.yml").read_text(encoding="utf-8")
+    python_stage = pipelines.split("  - stage: Python", 1)[1].split("  - stage: Infra", 1)[0]
+    checkout = python_stage.find("          - checkout: self")
+    pytest = python_stage.find("python -m pytest")
+    assert 0 <= checkout < pytest, "Python stage needs checkout: self before pytest"
+    assert "fetchDepth: 0" in python_stage[checkout:pytest]
+    assert "Verify exact source and exporter import" in python_stage
+
+
+def test_repository_scripts_package_cannot_be_shadowed_by_site_packages() -> None:
+    """A third-party regular ``scripts`` package must not hide repo modules."""
+    assert (REPO_ROOT / "scripts" / "__init__.py").is_file()
+    assert (REPO_ROOT / "scripts" / "monitoring" / "__init__.py").is_file()
+
+
 def test_ci_lists_cover_pkg163_python_and_native_contracts() -> None:
     """PKG-163 CI coverage fix (2026-12-29): every existing PKG163 Python test
     file and every existing rust_controller/tests/pkg163_*.rs integration test
@@ -135,6 +152,106 @@ def test_ci_lists_cover_pkg163_python_and_native_contracts() -> None:
         assert source.is_file(), f"rust_controller/tests/{rust_test}.rs does not exist"
         for ci_text, ci_name in ci_files:
             assert f"--test {rust_test}" in ci_text, f"--test {rust_test} missing from {ci_name}"
+
+
+def test_ci_lists_cover_ersin5_cross_node_full_chain_contracts() -> None:
+    """ERSIN5 CI registration (2026-12-31): the cross-node / Jetson full-chain
+    and fixture tests exist and are wired into GitHub Actions, Azure Pipelines
+    and GitLab CI; the native pkg105 38-col Arrow IPC regression and the
+    explicit mission_filter 38-col real-file contract run in the EXISTING Rust
+    controller jobs (no new jobs or platforms).  Only existing files are
+    asserted (no placeholder tests); the W11 depth-store and cognitive IPC
+    evidence suites are covered by the same three-pipeline contract.  The
+    PKG-155/162/163 contracts above stay untouched.  GitHub Actions is
+    billing-blocked, so its ci.yml registration
+    is contract-only (no execution or green-gate claim).  Both native tests
+    self-skip fail-closed while the canonical fixture
+    data/memory/leontief_atlas_priors.arrow is not committed."""
+    workflow = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    pipelines = (REPO_ROOT / "azure-pipelines.yml").read_text(encoding="utf-8")
+    gitlab = (REPO_ROOT / ".gitlab-ci.yml").read_text(encoding="utf-8")
+    ci_files = (
+        (workflow, "ci.yml"),
+        (pipelines, "azure-pipelines.yml"),
+        (gitlab, ".gitlab-ci.yml"),
+    )
+
+    python_files = (
+        "tests/test_ersin5_production_wiring.py",
+        "tests/test_ersin5_cross_node_review_fixes.py",
+        "tests/test_w11_depth_store.py",
+        "tests/test_cognitive_ipc_effect_r1.py",
+        "tests/test_pkg85_jetson_cross_node_receipt.py",
+        "tests/test_cross_node_jetson_effect.py",
+        "tests/test_g0_cross_node_contracts.py",
+        "tests/test_pkg157_control_channel.py",
+        "tests/test_pkg157_jetson_generation.py",
+    )
+    for test_file in python_files:
+        assert (REPO_ROOT / test_file).is_file(), f"{test_file} does not exist"
+        for ci_text, ci_name in ci_files:
+            assert test_file in ci_text, f"{test_file} missing from {ci_name}"
+
+    pkg105_target = "pkg105_jetson_38col_arrow_ipc_regression"
+    pkg105_source = REPO_ROOT / "rust_controller" / "tests" / f"{pkg105_target}.rs"
+    assert pkg105_source.is_file(), f"rust_controller/tests/{pkg105_target}.rs does not exist"
+    for ci_text, ci_name in ci_files:
+        assert f"--test {pkg105_target}" in ci_text, (
+            f"--test {pkg105_target} missing from {ci_name}"
+        )
+
+    mission_filter_test = "test_parse_leontief_atlas_priors_arrow_ipc_38_col_real_file"
+    mission_filter_mod = (
+        REPO_ROOT / "rust_controller" / "src" / "mission_filter" / "mod.rs"
+    ).read_text(encoding="utf-8")
+    assert f"fn {mission_filter_test}" in mission_filter_mod, (
+        f"{mission_filter_test} is missing from "
+        "rust_controller/src/mission_filter/mod.rs"
+    )
+    for ci_text, ci_name in ci_files:
+        assert mission_filter_test in ci_text, (
+            f"{mission_filter_test} missing from {ci_name}"
+        )
+
+
+def test_rust_jobs_provision_pyarrow_and_pkg105_python_gate_fails_closed() -> None:
+    """CodeRabbit round 3 (2026-12-31): every EXISTING Rust controller job
+    (GitLab, Azure, GitHub) provisions a pyarrow-capable Python, sets
+    SHADOW_PYTHON_BIN explicitly, and hard-gates `import pyarrow` BEFORE the
+    first cargo command; the pkg105 synthetic 38-col test fails closed when
+    the Python invocation is missing or failing (no silent skip).  Existing
+    gates and the CONTRACT-ONLY GitHub note stay untouched."""
+    workflow = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    pipelines = (REPO_ROOT / "azure-pipelines.yml").read_text(encoding="utf-8")
+    gitlab = (REPO_ROOT / ".gitlab-ci.yml").read_text(encoding="utf-8")
+    ci_files = (
+        (workflow, "ci.yml"),
+        (pipelines, "azure-pipelines.yml"),
+        (gitlab, ".gitlab-ci.yml"),
+    )
+
+    for ci_text, ci_name in ci_files:
+        assert "import pyarrow" in ci_text, f"pyarrow import gate missing from {ci_name}"
+        assert "SHADOW_PYTHON_BIN" in ci_text, f"SHADOW_PYTHON_BIN missing from {ci_name}"
+
+    pkg105_rust = (
+        REPO_ROOT / "rust_controller" / "tests" / "pkg105_jetson_38col_arrow_ipc_regression.rs"
+    ).read_text(encoding="utf-8")
+    assert "pyarrow must be importable for this test" in pkg105_rust, (
+        "pkg105 synthetic test lost its fail-closed pyarrow assertion"
+    )
+    assert "failed to spawn python" in pkg105_rust, (
+        "pkg105 synthetic test lost its fail-closed spawn handling"
+    )
+    assert "let out = match res" in pkg105_rust, (
+        "pkg105 synthetic test lost its fail-closed spawn match"
+    )
+    assert "SHADOW_PYTHON_BIN is set to" in pkg105_rust, (
+        "pkg105 resolve_test_python lost its explicit SHADOW_PYTHON_BIN guard"
+    )
+    assert "if let Ok(out) = res {" not in pkg105_rust, (
+        "pkg105 synthetic test must not silently skip on Python failures anymore"
+    )
 
 
 def test_kuzu_cpg_engine_opens_real_connection_and_executes_query(tmp_path: Path, monkeypatch) -> None:

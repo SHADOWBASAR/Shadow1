@@ -170,6 +170,76 @@ pub struct ParsedMoveSignature {
     pub return_type: Option<String>,
 }
 
+/// Removes line and nested block comments while preserving strings, newlines and byte offsets.
+fn strip_move_comments(source_code: &str) -> String {
+    let bytes = source_code.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0usize;
+    let mut block_depth = 0u32;
+    let mut in_string = false;
+    let mut escaped = false;
+    while i < bytes.len() {
+        let b = bytes[i];
+        let next = bytes.get(i + 1).copied();
+        if block_depth > 0 {
+            match (b, next) {
+                (b'/', Some(b'*')) => {
+                    block_depth += 1;
+                    out.extend_from_slice(b"  ");
+                    i += 2;
+                }
+                (b'*', Some(b'/')) => {
+                    block_depth -= 1;
+                    out.extend_from_slice(b"  ");
+                    i += 2;
+                }
+                _ => {
+                    out.push(if b == b'\n' { b'\n' } else { b' ' });
+                    i += 1;
+                }
+            }
+            continue;
+        }
+        if in_string {
+            out.push(b);
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == b'"' {
+                in_string = false;
+            }
+            i += 1;
+            continue;
+        }
+        match (b, next) {
+            (b'"', _) => {
+                in_string = true;
+                out.push(b);
+                i += 1;
+            }
+            (b'/', Some(b'/')) => {
+                out.extend_from_slice(b"  ");
+                i += 2;
+                while i < bytes.len() && bytes[i] != b'\n' {
+                    out.push(b' ');
+                    i += 1;
+                }
+            }
+            (b'/', Some(b'*')) => {
+                block_depth = 1;
+                out.extend_from_slice(b"  ");
+                i += 2;
+            }
+            _ => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8(out).unwrap_or_else(|_| source_code.to_string())
+}
+
 /// Parses a single Move function signature (`fun <target_function>[<T>](a: u64, ...): Ret`) from `.move` source.
 pub fn extract_move_function_signature(
     source_code: &str,
@@ -179,10 +249,10 @@ pub fn extract_move_function_signature(
     if fn_needle.is_empty() {
         return None;
     }
+    let source_code = strip_move_comments(source_code);
     let bytes = source_code.as_bytes();
     let mut search_from = 0usize;
-    while let Some(rel) = source_code[search_from..].find("fun ") {
-        let fun_pos = search_from + rel;
+    while let Some(fun_pos) = find_outside_string(&source_code, "fun ", search_from) {
         // Ensure `fun` is at a word boundary
         if fun_pos > 0 {
             let prev = bytes[fun_pos - 1];
@@ -314,16 +384,83 @@ pub fn extract_move_function_signature(
     None
 }
 
+/// Finds an ASCII token outside string literals without slicing at non-UTF-8 boundaries.
+fn find_outside_string(source: &str, needle: &str, start: usize) -> Option<usize> {
+    let bytes = source.as_bytes();
+    let needle_bytes = needle.as_bytes();
+    let mut in_string = false;
+    let mut escaped = false;
+    let mut i = start;
+    while i + needle_bytes.len() <= bytes.len() {
+        let b = bytes[i];
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == b'"' {
+                in_string = false;
+            }
+            i += 1;
+            continue;
+        }
+        if b == b'"' {
+            in_string = true;
+            i += 1;
+            continue;
+        }
+        if bytes[i..].starts_with(needle_bytes) {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Finds a balanced closing brace without counting braces inside string literals.
+fn find_matching_brace(source: &str, open: usize) -> Option<usize> {
+    if source.as_bytes().get(open) != Some(&b'{') {
+        return None;
+    }
+    let mut depth = 0i32;
+    let mut in_string = false;
+    let mut escaped = false;
+    for (idx, ch) in source[open..].char_indices() {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match ch {
+            '"' => in_string = true,
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(open + idx);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 /// Extracts the concrete body (`{ ... }`) of `target_function` from Move source text.
 pub fn extract_move_function_body(source_code: &str, target_function: &str) -> Option<String> {
     let fn_needle = target_function.trim();
     if fn_needle.is_empty() {
         return None;
     }
+    let source_code = strip_move_comments(source_code);
     let bytes = source_code.as_bytes();
     let mut search_from = 0usize;
-    while let Some(rel) = source_code[search_from..].find("fun ") {
-        let fun_pos = search_from + rel;
+    while let Some(fun_pos) = find_outside_string(&source_code, "fun ", search_from) {
         if fun_pos > 0 {
             let prev = bytes[fun_pos - 1];
             if prev.is_ascii_alphanumeric() || prev == b'_' {
@@ -354,20 +491,7 @@ pub fn extract_move_function_body(source_code: &str, target_function: &str) -> O
                 continue;
             }
         }
-        let mut depth = 0i32;
-        let mut end_rel = None;
-        for (idx, ch) in tail[open_rel..].char_indices() {
-            if ch == '{' {
-                depth += 1;
-            } else if ch == '}' {
-                depth -= 1;
-                if depth == 0 {
-                    end_rel = Some(open_rel + idx);
-                    break;
-                }
-            }
-        }
-        let end_rel = end_rel?;
+        let end_rel = find_matching_brace(tail, open_rel)?;
         return Some(tail[..=end_rel].to_string());
     }
     None
@@ -380,10 +504,10 @@ fn extract_move_function_header(source_code: &str, fn_name: &str) -> String {
     if fn_needle.is_empty() {
         return String::new();
     }
+    let source_code = strip_move_comments(source_code);
     let bytes = source_code.as_bytes();
     let mut search_from = 0usize;
-    while let Some(rel) = source_code[search_from..].find("fun ") {
-        let fun_pos = search_from + rel;
+    while let Some(fun_pos) = find_outside_string(&source_code, "fun ", search_from) {
         if fun_pos > 0 {
             let prev = bytes[fun_pos - 1];
             if prev.is_ascii_alphanumeric() || prev == b'_' {
@@ -439,6 +563,63 @@ fn collect_move_files(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
 
 /// Locates the concrete `.move` (or Revela-decompiled `.move`) source file matching
 /// `target_module` and/or `target_function` inside `pkg_path`.
+/// Finds `module` with an identifier boundary and arbitrary following whitespace.
+fn find_module_keyword(source_code: &str, start: usize) -> Option<usize> {
+    let bytes = source_code.as_bytes();
+    let mut search = start;
+    while let Some(pos) = find_outside_string(source_code, "module", search) {
+        let previous_ok =
+            pos == 0 || !(bytes[pos - 1].is_ascii_alphanumeric() || bytes[pos - 1] == b'_');
+        let whitespace_ok = bytes.get(pos + 6).is_some_and(|b| b.is_ascii_whitespace());
+        if previous_ok && whitespace_ok {
+            return Some(pos);
+        }
+        search = pos + 6;
+    }
+    None
+}
+
+/// Returns module paths declared outside comments and string literals.
+fn module_declarations(source_code: &str) -> Vec<String> {
+    let cleaned = strip_move_comments(source_code);
+    let mut declarations = Vec::new();
+    let mut search_from = 0usize;
+    while let Some(pos) = find_module_keyword(&cleaned, search_from) {
+        let previous_ok = pos == 0
+            || !cleaned
+                .as_bytes()
+                .get(pos - 1)
+                .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_');
+        if previous_ok {
+            let after = &cleaned[pos + 6..];
+            if let Some(end) = after.find([';', '{']) {
+                let path = after[..end].split_whitespace().next().unwrap_or("");
+                if !path.is_empty() {
+                    declarations.push(path.to_string());
+                }
+                search_from = pos + 6 + end + 1;
+                continue;
+            }
+        }
+        search_from = pos + 6;
+    }
+    declarations
+}
+
+/// Requires exactly one module declaration and an exact target match.
+fn target_module_matches(source_code: &str, target_module: &str) -> bool {
+    let declarations = module_declarations(source_code);
+    if declarations.len() != 1 {
+        return false;
+    }
+    let target = target_module.trim();
+    if target.contains("::") {
+        declarations[0] == target
+    } else {
+        declarations[0].rsplit("::").next() == Some(target)
+    }
+}
+
 pub fn find_target_move_source(
     pkg_path: &Path,
     target_module: &str,
@@ -446,7 +627,7 @@ pub fn find_target_move_source(
 ) -> Option<(PathBuf, String)> {
     if pkg_path.is_file() && pkg_path.extension().and_then(|e| e.to_str()) == Some("move") {
         let src = std::fs::read_to_string(pkg_path).ok()?;
-        return Some((pkg_path.to_path_buf(), src));
+        return target_module_matches(&src, target_module).then_some((pkg_path.to_path_buf(), src));
     }
     if !pkg_path.is_dir() {
         return None;
@@ -474,10 +655,14 @@ pub fn find_target_move_source(
     let fn_needle = target_function.trim();
 
     let mut best: Option<(u32, PathBuf, String)> = None;
+    let mut ambiguous = false;
     for path in candidates {
         let Ok(src) = std::fs::read_to_string(&path) else {
             continue;
         };
+        if !target_module_matches(&src, target_module) {
+            continue;
+        }
         let stem = path
             .file_stem()
             .and_then(|s| s.to_str())
@@ -497,14 +682,24 @@ pub fn find_target_move_source(
             (true, false) => 40,
             (false, false) => 0,
         };
-        if score > 0 && best.as_ref().map_or(true, |(bs, _, _)| score > *bs) {
-            best = Some((score, path, src));
-            if score == 100 {
-                break;
+        if score == 0 {
+            continue;
+        }
+        match best.as_ref() {
+            None => best = Some((score, path, src)),
+            Some((best_score, _, _)) if score > *best_score => {
+                best = Some((score, path, src));
+                ambiguous = false;
             }
+            Some((best_score, _, _)) if score == *best_score => ambiguous = true,
+            _ => {}
         }
     }
-    best.map(|(_, p, s)| (p, s))
+    if ambiguous {
+        None
+    } else {
+        best.map(|(_, p, s)| (p, s))
+    }
 }
 
 fn parse_move_u128_literal(tok: &str) -> Option<u128> {
@@ -4162,6 +4357,97 @@ pub fn synthesize_movy_extra_source_oracle_with_mutation(
     ))
 }
 
+/// Extracts numeric fields from one unambiguous state struct declaration.
+/// Ambiguous modules, duplicate declarations, block comments and strings fail closed.
+/// R2 (2026-12-31): the MODULE IDENTITY of the state type is preserved - a qualified
+/// state type ('addr::module::Struct<..>' / 'module::Struct<..>') only binds to the
+/// struct declared in this source when its module segment matches the source's single
+/// module declaration; a foreign module's same-named struct fails closed instead of
+/// silently rebinding to the local leaf name.
+fn extract_numeric_state_fields(source_code: &str, state_type: &str) -> Option<Vec<String>> {
+    let mut ty = state_type.trim();
+    if let Some(rest) = ty.strip_prefix('&') {
+        ty = rest.trim_start();
+    }
+    if let Some(rest) = ty.strip_prefix("mut ") {
+        ty = rest.trim_start();
+    }
+    let type_head = ty.split('<').next()?.trim();
+    let (type_module, struct_name) = match type_head.rsplit_once("::") {
+        Some((module_path, leaf)) => (Some(module_path.trim()), leaf.trim()),
+        None => (None, type_head),
+    };
+    if struct_name.is_empty()
+        || !struct_name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    {
+        return None;
+    }
+    let cleaned = strip_move_comments(source_code);
+    let declarations = module_declarations(&cleaned);
+    if declarations.len() != 1 {
+        return None;
+    }
+    if let Some(type_module) = type_module {
+        let declared_leaf = declarations[0]
+            .rsplit("::")
+            .next()
+            .unwrap_or(declarations[0].as_str())
+            .trim();
+        let type_module_leaf = type_module.rsplit("::").next().unwrap_or(type_module).trim();
+        if declared_leaf.is_empty()
+            || type_module_leaf.is_empty()
+            || type_module_leaf != declared_leaf
+        {
+            return None;
+        }
+    }
+    let needle = format!("struct {struct_name}");
+    let mut declarations = Vec::new();
+    let mut search_from = 0usize;
+    while let Some(pos) = find_outside_string(&cleaned, &needle, search_from) {
+        let previous_ok = pos == 0
+            || !cleaned
+                .as_bytes()
+                .get(pos - 1)
+                .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_');
+        let next_ok = cleaned
+            .as_bytes()
+            .get(pos + needle.len())
+            .is_some_and(|b| b.is_ascii_whitespace() || *b == b'<' || *b == b'{');
+        if previous_ok && next_ok {
+            declarations.push(pos);
+        }
+        search_from = pos + needle.len();
+    }
+    let struct_pos = declarations.first().copied()?;
+    if declarations.len() > 1 {
+        return None;
+    }
+    let after_struct = &cleaned[struct_pos + needle.len()..];
+    let open = after_struct.find('{')?;
+    let close = after_struct[open + 1..].find('}')? + open + 1;
+    let body = &after_struct[open + 1..close];
+    if body.contains('"') || body.contains("/*") {
+        return None;
+    }
+    let mut fields = Vec::new();
+    for raw in body.split(',') {
+        if let Some((name, field_type)) = raw.split_once(':') {
+            let name = name.trim();
+            let field_type = field_type.trim();
+            if !name.is_empty()
+                && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                && matches!(field_type, "u8" | "u16" | "u32" | "u64" | "u128" | "u256")
+            {
+                fields.push(name.to_string());
+            }
+        }
+    }
+    Some(fields)
+}
+
 /// Synthesizes a stateful `Movy --extra-sources` Move 2024 harness grounded on real `.move` source
 /// signatures, `KNOW-SUI-*` verification rules, cross-protocol couplings, and the 10 `SignedU256`
 /// micro-drain metrics (`#91`). Emits explicit pre/post reserve, rounding-remainder, and oracle-lag
@@ -4180,6 +4466,9 @@ pub fn synthesize_stateful_movy_oracle_harness(
 ) -> Option<String> {
     let (src_path, src_code) =
         find_target_move_source(package_path, target_module, target_function)?;
+    if !target_module_matches(&src_code, target_module) {
+        return None;
+    }
     let sig = extract_move_function_signature(&src_code, target_function)?;
     let has_mutable_state_obj = sig.params.iter().any(|(_, ty)| {
         let tl = ty.trim().to_ascii_lowercase();
@@ -4234,20 +4523,55 @@ pub fn synthesize_stateful_movy_oracle_harness(
                     || tl.contains("account"))
         })
         .map(|(n, _)| n.trim().to_string());
+    let cleaned_source = strip_move_comments(&src_code);
+    let target_body = extract_move_function_body(&cleaned_source, target_function)?;
+    if target_body.contains('"') || target_body.contains("/*") {
+        return None;
+    }
+    let declared_numeric_fields = state_param.as_deref().and_then(|param| {
+        sig.params
+            .iter()
+            .find(|(name, _)| name.trim() == param)
+            .and_then(|(_, ty)| extract_numeric_state_fields(&cleaned_source, ty))
+    });
     let mut bound_fields: Vec<String> = Vec::new();
     if let Some(param) = state_param.as_deref() {
         let needle = format!("{param}.");
         let mut idx = 0usize;
-        while let Some(pos) = src_code[idx..].find(&needle) {
-            let after = &src_code[idx + pos + needle.len()..];
+        while let Some(pos) = target_body[idx..].find(&needle) {
+            let absolute = idx + pos;
+            let previous_ok = absolute == 0
+                || !target_body
+                    .as_bytes()
+                    .get(absolute - 1)
+                    .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_');
+            let after = &target_body[absolute + needle.len()..];
             let ident: String = after
                 .chars()
                 .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
                 .collect();
-            if !ident.is_empty() && !bound_fields.contains(&ident) && bound_fields.len() < 8 {
+            let declared = declared_numeric_fields
+                .as_ref()
+                .is_some_and(|fields| fields.contains(&ident));
+            if previous_ok
+                && !ident.is_empty()
+                && !bound_fields.contains(&ident)
+                && bound_fields.len() < 8
+                && (declared_numeric_fields.is_none() || declared)
+            {
                 bound_fields.push(ident);
             }
-            idx += pos + needle.len();
+            idx = absolute + needle.len();
+        }
+    }
+    if let Some(fields) = declared_numeric_fields.as_ref() {
+        for field in fields {
+            if bound_fields.len() >= 8 {
+                break;
+            }
+            if !bound_fields.contains(field) {
+                bound_fields.push(field.clone());
+            }
         }
     }
     let field_class = |f: &str| -> &'static str {
@@ -5547,6 +5871,50 @@ pub use crate::ring_resonance::{
 mod tests {
 
     use super::*;
+
+    #[test]
+    fn module_declarations_accept_whitespace_and_ignore_block_comments() {
+        let source = "module\ncetus::pool {\n    public struct Pool { reserve: u64 }\n    public fun swap(pool: &mut Pool) { pool.reserve; }\n}\n/* module old::pool { public fun swap() {} } */\n";
+        assert_eq!(module_declarations(source), vec!["cetus::pool".to_string()]);
+        assert!(target_module_matches(source, "pool"));
+    }
+
+    #[test]
+    fn struct_declaration_inside_string_is_not_grounded() {
+        let source = r#"module cetus::pool {
+    public fun swap(pool: &mut Pool) { let fake = b"struct Pool { reserve: u64 }"; }
+}
+"#;
+        assert!(extract_numeric_state_fields(source, "&mut Pool").is_none());
+    }
+
+    #[test]
+    fn qualified_state_type_preserves_module_identity() {
+        let source = "module cetus::pool {
+    public struct Pool { reserve: u64, fee_bps: u64 }
+    public fun swap(pool: &mut Pool) { pool.reserve; }
+}
+";
+        // a qualified state type of THIS module binds to the local struct
+        assert_eq!(
+            extract_numeric_state_fields(source, "cetus::pool::Pool"),
+            Some(vec!["reserve".to_string(), "fee_bps".to_string()])
+        );
+        assert_eq!(
+            extract_numeric_state_fields(source, "0x1eab::pool::Pool"),
+            Some(vec!["reserve".to_string(), "fee_bps".to_string()])
+        );
+        // a FOREIGN module's same-named struct must fail closed (identity preserved,
+        // never silently rebound to the local leaf name)
+        assert!(extract_numeric_state_fields(source, "0x2::balance::Pool").is_none());
+        assert!(extract_numeric_state_fields(source, "&mut 0x2::balance::Pool").is_none());
+        assert!(extract_numeric_state_fields(source, "vault::Pool").is_none());
+        // an unqualified local state type keeps binding (current behavior)
+        assert_eq!(
+            extract_numeric_state_fields(source, "&mut Pool"),
+            Some(vec!["reserve".to_string(), "fee_bps".to_string()])
+        );
+    }
 
     #[test]
     fn adaptive_zero_crash_mutation_tightens_qf_bv_256_bounds_in_smt2_and_oracle() {

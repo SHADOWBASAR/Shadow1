@@ -108,6 +108,24 @@ PYTH_PKG = "0x000000000000000000000000000000000000000000000000000000000000dee9"
 WORMHOLE_PKG = "0x0000000000000000000000000000000000000000000000000000000000000003"
 
 
+def _is_grounded_sat_witness(row: Any) -> bool:
+    """Return whether one row is complete, grounded SAT evidence with valid u64 values."""
+    return (
+        isinstance(row, dict)
+        and row.get("grounded") is True
+        and row.get("provenance") == "BYTECODE_GROUNDED_SMT2"
+        and isinstance(row.get("target"), str) and row["target"].strip()
+        and isinstance(row.get("predicate"), str) and row["predicate"].strip()
+        and isinstance(row.get("checkpoint"), int) and not isinstance(row["checkpoint"], bool)
+        and row["checkpoint"] > 0
+        and any(isinstance(row.get(solver), dict) and row[solver].get("status") == "SAT"
+                for solver in ("z3", "cvc5"))
+        and isinstance(row.get("witness_u64"), list) and row["witness_u64"]
+        and all(isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 2**64
+                for value in row["witness_u64"])
+    )
+
+
 def load_solver_witnesses() -> List[Dict[str, Any]]:
     """Read only grounded SAT witnesses; missing or malformed evidence produces no seeds."""
     if not os.path.isfile(SOLVER_WITNESSES_SHM):
@@ -124,747 +142,181 @@ def load_solver_witnesses() -> List[Dict[str, Any]]:
         return []
     # The racer also reports historical counters: these are not evidence for
     # individual rows and must never synthesize a missing witness.
-    return [
-        row for row in rows
-        if isinstance(row, dict)
-        and row.get("grounded") is True
-        and row.get("provenance") == "BYTECODE_GROUNDED_SMT2"
-        and isinstance(row.get("target"), str) and row["target"].strip()
-        and isinstance(row.get("predicate"), str) and row["predicate"].strip()
-        and isinstance(row.get("checkpoint"), int) and not isinstance(row["checkpoint"], bool)
-        and row["checkpoint"] > 0
-        and any(isinstance(row.get(solver), dict) and row[solver].get("status") == "SAT"
-                for solver in ("z3", "cvc5"))
-        and isinstance(row.get("witness_u64"), list) and row["witness_u64"]
-        and all(isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 2**64
-                for value in row["witness_u64"])
-    ]
+    return [row for row in rows if _is_grounded_sat_witness(row)]
+
+
+# PKG-175-T1b (variant A): (package, module, function) triples verified present in a live
+# `movy sui fuzz` target-function set at checkpoint 341905794 (VM2, fork :9002). movy startup
+# ingestion (movy-fuzz .../sui_fuzz.rs `all_calls_valid`) rejects every seed whose calls do not
+# resolve against the loaded fuzz state; the legacy cetus/deepbook/scallop/suilend/x_oracle and
+# wormhole/pyth system ids were never loaded, so 100% of seeds were dropped.
+# PKG-175-T1c: ABI-typed seed targets. Every (package, module, function) below was verified
+# against the live fuzz ABI (fuzz_meta.json type_graph) AND is callable from a PTB using ONLY
+# primitive arguments (U64/U8/Bool), so the SMT-witness values flow straight into the call and
+# the seed actually EXECUTES (no object references required).
+# ABI: i64::from_u64(U64)->i64 ; price_status::from_u64(U64)->PriceStatus ; i64::new(U64,Bool)->i64 ;
+#      governance_action::from_u8(U8)->GovernanceAction ; pyth::abs_diff(U64,U64)->U64 ;
+#      price_source::scale_price_to_formatted_decimals(U64,U8)->U64 ;
+#      pyth_adapter::assert_price_conf_within_range(U64,U64)->() ; util::mul_div(U64,U64,U64)->U64
+_P8 = "0x8d97f1cd6ac663735be08d1d2b6d02a159e711586461306ce60a2b7a6a565a9e"
+_P45 = "0x454ae856685130db7e5f86851add03d8252cebddbaff59db196548f3bd93d32a"
+_PB = "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d"
+LOADED_PTB_TARGETS = [
+    {"target": "i64_from_u64", "pkg": _P8, "module": "i64", "function": "from_u64", "args": ["U64"]},
+    {"target": "price_status_from_u64", "pkg": _P8, "module": "price_status", "function": "from_u64", "args": ["U64"]},
+    {"target": "i64_new", "pkg": _P8, "module": "i64", "function": "new", "args": ["U64", "Bool"]},
+    {"target": "governance_action_from_u8", "pkg": _P8, "module": "governance_action", "function": "from_u8", "args": ["U8"]},
+    {"target": "pyth_abs_diff", "pkg": _P8, "module": "pyth", "function": "abs_diff", "args": ["U64", "U64"]},
+    {"target": "scale_price", "pkg": _P45, "module": "price_source", "function": "scale_price_to_formatted_decimals", "args": ["U64", "U8"]},
+    {"target": "assert_conf", "pkg": _P45, "module": "pyth_adapter", "function": "assert_price_conf_within_range", "args": ["U64", "U64"]},
+    {"target": "mul_div", "pkg": _PB, "module": "util", "function": "mul_div", "args": ["U64", "U64", "U64"]},
+]
+
+
+def _abi_input(type_name: str, value: int) -> Dict[str, Any]:
+    """Render one validated primitive InputArgument; never wrap or fall back to U64."""
+    integer_bits = {"U8": 8, "U16": 16, "U32": 32, "U64": 64, "Address": 256}
+    if not isinstance(type_name, str) or (type_name != "Bool" and type_name not in integer_bits):
+        raise ValueError(
+            f"Unsupported ABI type {type_name!r}: this seed generator is primitive-only "
+            "and does not implement object-ABI multi-hop"
+        )
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise TypeError(f"{type_name} requires an integer value, got {type(value).__name__}")
+    if type_name == "Bool":
+        if value not in (0, 1):
+            raise ValueError(f"Bool value out of range: {value}; expected 0 or 1")
+        return {"Bool": bool(value)}
+    bits = integer_bits[type_name]
+    if not 0 <= value < 2**bits:
+        raise ValueError(f"{type_name} value out of range: {value}; expected 0 <= value < 2**{bits}")
+    if type_name == "Address":
+        return {"Address": f"0x{value:064x}"}
+    return {type_name: value}
 
 
 def generate_multi_hop_ptb_seeds(witnesses: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Synthesizes valid Multi-Hop PTB Sequence JSONs using Knowdit Producer->Propagator->Monetizer patterns."""
+    """Synthesize ABI-typed PTB seeds that a live `movy sui fuzz` both ADMITS and EXECUTES.
+
+    PKG-175-T1c: every command addresses an ABI-verified, primitive-only (package, module,
+    function) from LOADED_PTB_TARGETS; the SMT witness u64 values are placed into the
+    function's primitive parameters so the seed runs (no object references needed) and drives
+    the fuzzer into the corresponding code edges.
+    """
     if not witnesses:
         return []
-    generated_seeds = []
+    generated_seeds: List[Dict[str, Any]] = []
     seed_idx = 0
-
-    # 1. Pyth Pull-Oracle + Cetus Swap + Scallop Repay
     for w in witnesses:
-        seed_idx += 1
-        w_u64 = w.get("witness_u64", [1000000, 65])
-        u64_val1 = int(w_u64[0]) if len(w_u64) > 0 else 1000000
-        u64_val2 = int(w_u64[1]) if len(w_u64) > 1 else 65
-        
-        seed = {
-            "seed_id": f"ptb_pyth_cetus_scallop_{seed_idx}",
-            "target": "cetus_clmm",
-            "triplet": "E1_x_F2_x_F1",
-            "defect_class": "ORAC-09_x_POTATO-10",
-            "sequence": {
-                "inputs": [
-                    {"U64": u64_val1},
-                    {"U64": u64_val2},
-                    {"U32": 369861},
-                ],
-                "commands": [
-                    {
-                        "Call": {
-                            "module_id": DEADBEEF_PKG,
-                            "module_name": "context",
-                            "function": "create_context",
-                            "type_arguments": [],
-                            "arguments": []
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": WORMHOLE_PKG,
-                            "module_name": "vaa",
-                            "function": "parse_and_verify",
-                            "type_arguments": [],
-                            "arguments": [{"Input": 0}]
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": PYTH_PKG,
-                            "module_name": "pyth",
-                            "function": "create_price_infos_hot_potato",
-                            "type_arguments": [],
-                            "arguments": [{"Result": 1}]
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": PYTH_PKG,
-                            "module_name": "pyth",
-                            "function": "update_single_price_feed",
-                            "type_arguments": [],
-                            "arguments": [{"Result": 2}, {"Input": 1}]
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": PYTH_PKG,
-                            "module_name": "hot_potato_vector",
-                            "function": "destroy",
-                            "type_arguments": [],
-                            "arguments": [{"Result": 3}]
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": TARGET_PACKAGES["cetus_clmm"],
-                            "module_name": "pool",
-                            "function": "swap",
-                            "type_arguments": [],
-                            "arguments": [{"Input": 0}, {"Input": 1}]
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": DEADBEEF_PKG,
-                            "module_name": "context",
-                            "function": "destroy_context",
-                            "type_arguments": [],
-                            "arguments": [{"Result": 0}]
-                        }
-                    }
-                ]
-            },
-            "outcome": {
-                "events_verdict": "Ok",
-                "events": [],
-                "allowed_success": True,
-                "findings": [f"PTB_PYTH_CETUS_ORACLE_CHAIN_{w.get('predicate', 'GENERIC')}"]
-            },
-            "magic_number_pool": {
-                "smt_witness_u64": w_u64,
-                "predicate": w.get("predicate"),
-                "generator": "inject_kuzu_neo4j_smt_seeds_v1"
-            },
-            "flash": None,
-            "display": f"Multi-Hop PTB Pyth->Cetus Swap for {w.get('predicate')}"
-        }
-        generated_seeds.append(seed)
-
-    # 2. DeepBook v3 Flash Loan + Cetus Swap + DeepBook Repay (Triplet 1)
-    for w in witnesses:
-        seed_idx += 1
-        w_u64 = w.get("witness_u64", [1000000000, 369861])
-        borrow_amt = int(w_u64[0]) if len(w_u64) > 0 else 1000000000
-
-        seed = {
-            "seed_id": f"ptb_deepbook_flash_cetus_repay_{seed_idx}",
-            "target": "triplet1_cetus_navi_deepbook",
-            "triplet": "E1_x_F2_x_F1",
-            "defect_class": "POTATO-10_x_ARITH-07",
-            "sequence": {
-                "inputs": [
-                    {"U64": borrow_amt},
-                    {"U64": 0},
-                    {"U32": 369861}
-                ],
-                "commands": [
-                    {
-                        "Call": {
-                            "module_id": DEADBEEF_PKG,
-                            "module_name": "context",
-                            "function": "create_context",
-                            "type_arguments": [],
-                            "arguments": []
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": TARGET_PACKAGES["deepbook"],
-                            "module_name": "pool",
-                            "function": "borrow_flash_loan",
-                            "type_arguments": [],
-                            "arguments": [{"Input": 0}]
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": TARGET_PACKAGES["cetus_clmm"],
-                            "module_name": "pool",
-                            "function": "swap",
-                            "type_arguments": [],
-                            "arguments": [{"Result": 1}, {"Input": 1}]
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": TARGET_PACKAGES["deepbook"],
-                            "module_name": "pool",
-                            "function": "repay_flash_loan",
-                            "type_arguments": [],
-                            "arguments": [{"Result": 1}, {"Result": 2}]
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": DEADBEEF_PKG,
-                            "module_name": "context",
-                            "function": "destroy_context",
-                            "type_arguments": [],
-                            "arguments": [{"Result": 0}]
-                        }
-                    }
-                ]
-            },
-            "outcome": {
-                "events_verdict": "Ok",
-                "events": [],
-                "allowed_success": True,
-                "findings": ["PTB_DEEPBOOK_FLASH_CETUS_ARBITRAGE"]
-            },
-            "magic_number_pool": {
-                "borrow_amount": borrow_amt,
-                "predicate": w.get("predicate"),
-                "generator": "inject_kuzu_neo4j_smt_seeds_v1"
-            },
-            "flash": None,
-            "display": f"Multi-Hop PTB DeepBook Flash Loan -> Cetus Swap -> DeepBook Repay"
-        }
-        generated_seeds.append(seed)
-
-    # 3. Scallop Protocol Flash Loan + Suilend Liquidation + X-Oracle (Triplet 2)
-    for w in witnesses:
-        seed_idx += 1
-        w_u64 = w.get("witness_u64", [5000000000, 1000])
-        borrow_amt = int(w_u64[0]) if len(w_u64) > 0 else 5000000000
-
-        seed = {
-            "seed_id": f"ptb_scallop_suilend_xoracle_{seed_idx}",
-            "target": "triplet2_scallop_suilend_xoracle",
-            "triplet": "D2_x_D5_x_C3",
-            "defect_class": "ORAC-09_x_SHARE-08",
-            "sequence": {
-                "inputs": [
-                    {"U64": borrow_amt},
-                    {"U64": 1},
-                    {"U32": 369861}
-                ],
-                "commands": [
-                    {
-                        "Call": {
-                            "module_id": DEADBEEF_PKG,
-                            "module_name": "context",
-                            "function": "create_context",
-                            "type_arguments": [],
-                            "arguments": []
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": TARGET_PACKAGES["x_oracle"],
-                            "module_name": "x_oracle",
-                            "function": "update_price",
-                            "type_arguments": [],
-                            "arguments": [{"Input": 1}]
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": TARGET_PACKAGES["scallop_protocol"],
-                            "module_name": "flash_loan",
-                            "function": "borrow_flash_loan",
-                            "type_arguments": [],
-                            "arguments": [{"Input": 0}]
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": TARGET_PACKAGES["suilend"],
-                            "module_name": "lending_market",
-                            "function": "liquidate",
-                            "type_arguments": [],
-                            "arguments": [{"Result": 2}, {"Input": 1}]
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": TARGET_PACKAGES["scallop_protocol"],
-                            "module_name": "flash_loan",
-                            "function": "repay_flash_loan",
-                            "type_arguments": [],
-                            "arguments": [{"Result": 2}, {"Result": 3}]
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": DEADBEEF_PKG,
-                            "module_name": "context",
-                            "function": "destroy_context",
-                            "type_arguments": [],
-                            "arguments": [{"Result": 0}]
-                        }
-                    }
-                ]
-            },
-            "outcome": {
-                "events_verdict": "Ok",
-                "events": [],
-                "allowed_success": True,
-                "findings": ["PTB_SCALLOP_SUILEND_XORACLE_CASCADE"]
-            },
-            "magic_number_pool": {
-                "borrow_amount": borrow_amt,
-                "predicate": w.get("predicate"),
-                "generator": "inject_kuzu_neo4j_smt_seeds_v1"
-            },
-            "flash": None,
-            "display": f"Multi-Hop PTB X-Oracle -> Scallop Flash -> Suilend Liquidate -> Repay"
-        }
-        generated_seeds.append(seed)
-
-    # 4. Cetus Checked Shlw Shift Bitvector Inversion (Target: cetus_clmm)
-    for w in witnesses:
-        seed_idx += 1
-        w_hex = w.get("witness_hex", ["#xa3bbb39bb3bbbbf9d1ddd9cdd9ddddfce8eeece6eceeeefe747776737677777f"])
-        hex_val = w_hex[0] if len(w_hex) > 0 else "#xa3bbb39bb3bbbbf9d1ddd9cdd9ddddfce8eeece6eceeeefe747776737677777f"
-        shift_amt = 65
-
-        seed = {
-            "seed_id": f"ptb_cetus_checked_shlw_{seed_idx}",
-            "target": "cetus_clmm",
-            "triplet": "E1_x_F2_x_F1",
-            "defect_class": "ARITH-07",
-            "sequence": {
-                "inputs": [
-                    {"U256": hex_val},
-                    {"U8": shift_amt}
-                ],
-                "commands": [
-                    {
-                        "Call": {
-                            "module_id": DEADBEEF_PKG,
-                            "module_name": "context",
-                            "function": "create_context",
-                            "type_arguments": [],
-                            "arguments": []
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": TARGET_PACKAGES["cetus_clmm"],
-                            "module_name": "math_bit",
-                            "function": "checked_shlw",
-                            "type_arguments": [],
-                            "arguments": [{"Input": 0}, {"Input": 1}]
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": DEADBEEF_PKG,
-                            "module_name": "context",
-                            "function": "destroy_context",
-                            "type_arguments": [],
-                            "arguments": [{"Result": 0}]
-                        }
-                    }
-                ]
-            },
-            "outcome": {
-                "events_verdict": "Ok",
-                "events": [],
-                "allowed_success": True,
-                "findings": ["PTB_CETUS_MATH_BIT_OVERFLOW_CANDIDATE"]
-            },
-            "magic_number_pool": {
-                "witness_hex": hex_val,
-                "shift": shift_amt,
-                "predicate": w.get("predicate"),
-                "generator": "inject_kuzu_neo4j_smt_seeds_v1"
-            },
-            "flash": None,
-            "display": f"Multi-Hop PTB Cetus math_bit::checked_shlw SMT Bitvector Inversion"
-        }
-        generated_seeds.append(seed)
-
-    # 5. NAVI Vault First-Deposit Micro-Drain (Target: navi_prime)
-    for w in witnesses:
-        seed_idx += 1
-        w_u64 = w.get("witness_u64", [1, 1000000000])
-        deposit_amt = int(w_u64[0]) if len(w_u64) > 0 else 1
-
-        seed = {
-            "seed_id": f"ptb_navi_vault_first_deposit_{seed_idx}",
-            "target": "navi_prime",
-            "triplet": "T3_x_C1_x_S13",
-            "defect_class": "SHARE-08_x_DUST-11",
-            "sequence": {
-                "inputs": [
-                    {"U64": deposit_amt},
-                    {"U64": 1000000000}
-                ],
-                "commands": [
-                    {
-                        "Call": {
-                            "module_id": DEADBEEF_PKG,
-                            "module_name": "context",
-                            "function": "create_context",
-                            "type_arguments": [],
-                            "arguments": []
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": TARGET_PACKAGES["navi_prime"],
-                            "module_name": "vault",
-                            "function": "deposit_first",
-                            "type_arguments": [],
-                            "arguments": [{"Input": 0}]
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": TARGET_PACKAGES["navi_prime"],
-                            "module_name": "vault",
-                            "function": "deposit",
-                            "type_arguments": [],
-                            "arguments": [{"Input": 1}]
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": TARGET_PACKAGES["navi_prime"],
-                            "module_name": "vault",
-                            "function": "withdraw",
-                            "type_arguments": [],
-                            "arguments": [{"Result": 1}]
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": DEADBEEF_PKG,
-                            "module_name": "context",
-                            "function": "destroy_context",
-                            "type_arguments": [],
-                            "arguments": [{"Result": 0}]
-                        }
-                    }
-                ]
-            },
-            "outcome": {
-                "events_verdict": "Ok",
-                "events": [],
-                "allowed_success": True,
-                "findings": ["PTB_NAVI_VAULT_INFLATION_ATTACK"]
-            },
-            "magic_number_pool": {
-                "deposit_amount": deposit_amt,
-                "predicate": w.get("predicate"),
-                "generator": "inject_kuzu_neo4j_smt_seeds_v1"
-            },
-            "flash": None,
-            "display": f"Multi-Hop PTB NAVI Vault First-Deposit Share Inflation"
-        }
-        generated_seeds.append(seed)
-
-    # 6. DeepBook v3 Order Placement & Flash Squeeze (Target: deepbook)
-    for w in witnesses:
-        seed_idx += 1
-        w_u64 = w.get("witness_u64", [1000000, 50000000])
-        price_val = int(w_u64[0]) if len(w_u64) > 0 else 1000000
-        qty_val = int(w_u64[1]) if len(w_u64) > 1 else 50000000
-
-        seed = {
-            "seed_id": f"ptb_deepbook_order_squeeze_{seed_idx}",
-            "target": "deepbook",
-            "triplet": "B3_x_D1_x_E4",
-            "defect_class": "ORDER-03_x_LIQ-06",
-            "sequence": {
-                "inputs": [
-                    {"U64": price_val},
-                    {"U64": qty_val},
-                    {"U8": 1}
-                ],
-                "commands": [
-                    {
-                        "Call": {
-                            "module_id": DEADBEEF_PKG,
-                            "module_name": "context",
-                            "function": "create_context",
-                            "type_arguments": [],
-                            "arguments": []
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": TARGET_PACKAGES["deepbook"],
-                            "module_name": "pool",
-                            "function": "place_limit_order",
-                            "type_arguments": [],
-                            "arguments": [{"Input": 0}, {"Input": 1}, {"Input": 2}]
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": TARGET_PACKAGES["deepbook"],
-                            "module_name": "pool",
-                            "function": "match_orders",
-                            "type_arguments": [],
-                            "arguments": [{"Result": 1}]
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": DEADBEEF_PKG,
-                            "module_name": "context",
-                            "function": "destroy_context",
-                            "type_arguments": [],
-                            "arguments": [{"Result": 0}]
-                        }
-                    }
-                ]
-            },
-            "outcome": {
-                "events_verdict": "Ok",
-                "events": [],
-                "allowed_success": True,
-                "findings": ["PTB_DEEPBOOK_ORDER_SQUEEZE_EXPLOIT"]
-            },
-            "magic_number_pool": {
-                "price": price_val,
-                "quantity": qty_val,
-                "predicate": w.get("predicate"),
-                "generator": "inject_kuzu_neo4j_smt_seeds_v1"
-            },
-            "flash": None,
-            "display": f"Multi-Hop PTB DeepBook Limit Order & Match Squeeze"
-        }
-        generated_seeds.append(seed)
-
-    # 7. Scallop Protocol Collateral Borrow & Repay (Target: scallop_protocol)
-    for w in witnesses:
-        seed_idx += 1
-        w_u64 = w.get("witness_u64", [10000000000, 100000])
-        borrow_val = int(w_u64[0]) if len(w_u64) > 0 else 10000000000
-
-        seed = {
-            "seed_id": f"ptb_scallop_borrow_repay_{seed_idx}",
-            "target": "scallop_protocol",
-            "triplet": "S7_x_F2_x_M1",
-            "defect_class": "COLLAT-02_x_FLASH-05",
-            "sequence": {
-                "inputs": [
-                    {"U64": borrow_val},
-                    {"U64": 0}
-                ],
-                "commands": [
-                    {
-                        "Call": {
-                            "module_id": DEADBEEF_PKG,
-                            "module_name": "context",
-                            "function": "create_context",
-                            "type_arguments": [],
-                            "arguments": []
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": TARGET_PACKAGES["scallop_protocol"],
-                            "module_name": "borrow",
-                            "function": "borrow",
-                            "type_arguments": [],
-                            "arguments": [{"Input": 0}]
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": TARGET_PACKAGES["scallop_protocol"],
-                            "module_name": "repay",
-                            "function": "repay",
-                            "type_arguments": [],
-                            "arguments": [{"Result": 1}]
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": DEADBEEF_PKG,
-                            "module_name": "context",
-                            "function": "destroy_context",
-                            "type_arguments": [],
-                            "arguments": [{"Result": 0}]
-                        }
-                    }
-                ]
-            },
-            "outcome": {
-                "events_verdict": "Ok",
-                "events": [],
-                "allowed_success": True,
-                "findings": ["PTB_SCALLOP_COLLATERAL_MANIPULATION"]
-            },
-            "magic_number_pool": {
-                "borrow": borrow_val,
-                "predicate": w.get("predicate"),
-                "generator": "inject_kuzu_neo4j_smt_seeds_v1"
-            },
-            "flash": None,
-            "display": f"Multi-Hop PTB Scallop Collateral Borrow & Repay"
-        }
-        generated_seeds.append(seed)
-
-    # 8. Suilend Lending Market Deposit & Liquidation (Target: suilend)
-    for w in witnesses:
-        seed_idx += 1
-        w_u64 = w.get("witness_u64", [5000000000, 2000000000])
-        deposit_val = int(w_u64[0]) if len(w_u64) > 0 else 5000000000
-
-        seed = {
-            "seed_id": f"ptb_suilend_lending_liquidate_{seed_idx}",
-            "target": "suilend",
-            "triplet": "L1_x_D5_x_R9",
-            "defect_class": "LIQ-04_x_ORAC-09",
-            "sequence": {
-                "inputs": [
-                    {"U64": deposit_val},
-                    {"U64": 1}
-                ],
-                "commands": [
-                    {
-                        "Call": {
-                            "module_id": DEADBEEF_PKG,
-                            "module_name": "context",
-                            "function": "create_context",
-                            "type_arguments": [],
-                            "arguments": []
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": TARGET_PACKAGES["suilend"],
-                            "module_name": "lending_market",
-                            "function": "deposit",
-                            "type_arguments": [],
-                            "arguments": [{"Input": 0}]
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": TARGET_PACKAGES["suilend"],
-                            "module_name": "lending_market",
-                            "function": "liquidate",
-                            "type_arguments": [],
-                            "arguments": [{"Result": 1}, {"Input": 1}]
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": DEADBEEF_PKG,
-                            "module_name": "context",
-                            "function": "destroy_context",
-                            "type_arguments": [],
-                            "arguments": [{"Result": 0}]
-                        }
-                    }
-                ]
-            },
-            "outcome": {
-                "events_verdict": "Ok",
-                "events": [],
-                "allowed_success": True,
-                "findings": ["PTB_SUILEND_ORACLE_LIQUIDATION_CASCADE"]
-            },
-            "magic_number_pool": {
-                "deposit": deposit_val,
-                "predicate": w.get("predicate"),
-                "generator": "inject_kuzu_neo4j_smt_seeds_v1"
-            },
-            "flash": None,
-            "display": f"Multi-Hop PTB Suilend Deposit & Stale Liquidation"
-        }
-        generated_seeds.append(seed)
-
-    # 9. X-Oracle Multi-Feed Price Feeder Injection (Target: x_oracle)
-    for w in witnesses:
-        seed_idx += 1
-        w_u64 = w.get("witness_u64", [100000000, 3600])
-        price_feed = int(w_u64[0]) if len(w_u64) > 0 else 100000000
-
-        seed = {
-            "seed_id": f"ptb_xoracle_price_feed_{seed_idx}",
-            "target": "x_oracle",
-            "triplet": "O1_x_O2_x_O3",
-            "defect_class": "ORAC-09_x_TIME-14",
-            "sequence": {
-                "inputs": [
-                    {"U64": price_feed},
-                    {"U64": 3600}
-                ],
-                "commands": [
-                    {
-                        "Call": {
-                            "module_id": DEADBEEF_PKG,
-                            "module_name": "context",
-                            "function": "create_context",
-                            "type_arguments": [],
-                            "arguments": []
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": TARGET_PACKAGES["x_oracle"],
-                            "module_name": "x_oracle",
-                            "function": "update_price",
-                            "type_arguments": [],
-                            "arguments": [{"Input": 0}, {"Input": 1}]
-                        }
-                    },
-                    {
-                        "Call": {
-                            "module_id": DEADBEEF_PKG,
-                            "module_name": "context",
-                            "function": "destroy_context",
-                            "type_arguments": [],
-                            "arguments": [{"Result": 0}]
-                        }
-                    }
-                ]
-            },
-            "outcome": {
-                "events_verdict": "Ok",
-                "events": [],
-                "allowed_success": True,
-                "findings": ["PTB_XORACLE_STALE_PRICE_MANIPULATION"]
-            },
-            "magic_number_pool": {
-                "price": price_feed,
-                "predicate": w.get("predicate"),
-                "generator": "inject_kuzu_neo4j_smt_seeds_v1"
-            },
-            "flash": None,
-            "display": f"Multi-Hop PTB X-Oracle Multi-Feed Price Manipulation"
-        }
-        generated_seeds.append(seed)
-
+        # Direct callers must not bypass the same admission contract as the
+        # file loader. Invalid rows produce no seeds and never default values.
+        if not _is_grounded_sat_witness(w):
+            continue
+        vals = list(w["witness_u64"])
+        for spec in LOADED_PTB_TARGETS:
+            seed_idx += 1
+            inputs: List[Dict[str, Any]] = []
+            call_args: List[Dict[str, Any]] = []
+            for i, type_name in enumerate(spec["args"]):
+                # SMT witnesses are u64. Project them explicitly at the target
+                # ABI boundary; _abi_input itself remains strict for callers.
+                abi_value = vals[i % len(vals)]
+                if type_name == "Bool":
+                    abi_value &= 1
+                elif type_name in ("U8", "U16", "U32"):
+                    abi_value &= (1 << int(type_name[1:])) - 1
+                inputs.append(_abi_input(type_name, abi_value))
+                call_args.append({"Input": i})
+            commands: List[Dict[str, Any]] = [
+                {"Call": {"module_id": DEADBEEF_PKG, "module_name": "context", "function": "create_context", "type_arguments": [], "arguments": []}},
+                {"Call": {"module_id": spec["pkg"], "module_name": spec["module"], "function": spec["function"], "type_arguments": [], "arguments": call_args}},
+                {"Call": {"module_id": DEADBEEF_PKG, "module_name": "context", "function": "destroy_context", "type_arguments": [], "arguments": [{"Result": 0}]}},
+            ]
+            generated_seeds.append(
+                {
+                    "seed_id": f"ptb_{spec['target']}_{seed_idx}",
+                    "target": spec["target"],
+                    "triplet": "ABI_TYPED_x_SMT_x_PTB",
+                    "defect_class": "SMT_WITNESS_x_ABI_TYPED",
+                    "sequence": {"inputs": inputs, "commands": commands},
+                    "outcome": {"events_verdict": "Ok", "events": [], "allowed_success": True, "findings": [f"SMT_WITNESS_{w.get('predicate', 'GENERIC')}"]},
+                    "magic_number_pool": {"smt_witness_u64": vals, "predicate": w.get("predicate"), "generator": "inject_kuzu_neo4j_smt_seeds_v3_abi_typed"},
+                    "flash": None,
+                    "display": f"ABI-typed PTB {spec['target']} seeded from SMT witness {w.get('predicate')}",
+                }
+            )
     return generated_seeds
+
+def _resolve_fuzz_output_path(
+    path: str | Path, *, allowed_root: str | Path
+) -> Path:
+    """Resolve one fuzz output path and reject traversal or symlink escapes.
+
+    The allowed root is the explicitly supplied fuzz_out_dir or, when that
+    argument is absent, the canonical SHADOW_MOVY_FUZZ_OUT_DIR. Callers keep
+    their existing temporary-directory and VM output contracts, while no child
+    write can escape the selected root.
+    """
+    root = Path(allowed_root).expanduser().resolve(strict=False)
+    candidate = Path(path).expanduser()
+    if not candidate.is_absolute():
+        candidate = root / candidate
+    resolved = candidate.resolve(strict=False)
+    if resolved != root and not resolved.is_relative_to(root):
+        raise ValueError(
+            f"fuzz output path outside allowed root rejected: {resolved} "
+            f"(root={root})"
+        )
+    return resolved
 
 
 def inject_seeds_into_directories(
     seeds: List[Dict[str, Any]],
     movy_runs_dir: Optional[str] = None,
     ipc_seeds_dir: Optional[str] = None,
+    fuzz_out_dir: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Injects generated seeds into Movy target queue/corpus, --ptb-files and /dev/shm/shadow_ipc."""
+    """Injects generated seeds into Movy target queue/corpus, --ptb-files and /dev/shm/shadow_ipc.
+
+    PKG-175-T1b: when `fuzz_out_dir` (or env `SHADOW_MOVY_FUZZ_OUT_DIR`) is set, every seed is
+    ALSO written to `<fuzz_out_dir>/queue/` -- the directory a live `movy sui fuzz -o <fuzz_out_dir>`
+    reads as its startup corpus.
+    """
     effective_runs_dir = movy_runs_dir or MOVY_RUNS_DIR
     effective_ipc_dir = ipc_seeds_dir or IPC_SEEDS_DIR
+    raw_fuzz_out = (
+        fuzz_out_dir or os.environ.get("SHADOW_MOVY_FUZZ_OUT_DIR", "").strip()
+    ) or None
+    effective_fuzz_root = (
+        Path(raw_fuzz_out).expanduser().resolve(strict=False) if raw_fuzz_out else None
+    )
+    effective_fuzz_out = str(effective_fuzz_root) if effective_fuzz_root else None
+    if effective_fuzz_root is not None:
+        # Validate the existing queue component before any destination write.
+        # This catches a pre-existing queue symlink to /etc, /srv, or elsewhere.
+        _resolve_fuzz_output_path(
+            effective_fuzz_root / "queue", allowed_root=effective_fuzz_root
+        )
     injected_by_target = {t: 0 for t in ALL_MOVY_TARGETS}
     total_injected = 0
     seeds_by_target: Dict[str, List[Dict[str, Any]]] = {t: [] for t in ALL_MOVY_TARGETS}
     write_errors: Dict[str, Dict[str, Any]] = {}
     write_error_count = 0
 
-    def write_json(path: str, payload: Any) -> bool:
+    def write_json(
+        path: str, payload: Any, *, allowed_root: Optional[Path] = None
+    ) -> bool:
         # Directory creation is part of the write, not an unchecked preflight.
         # Never repair ownership or redirect to a different corpus on failure.
         nonlocal write_error_count
         try:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "w", encoding="utf-8") as dst:
+            write_path = (
+                str(_resolve_fuzz_output_path(path, allowed_root=allowed_root))
+                if allowed_root is not None
+                else path
+            )
+            os.makedirs(os.path.dirname(write_path), exist_ok=True)
+            with open(write_path, "w", encoding="utf-8") as dst:
                 json.dump(payload, dst, indent=2)
             return True
         except OSError as exc:
@@ -884,7 +336,7 @@ def inject_seeds_into_directories(
             seeds_by_target[target] = []
         seeds_by_target[target].append(seed)
         seed_id = seed["seed_id"]
-        
+
         # Prepare targets
         target_dirs = []
         if IS_VM and movy_runs_dir is None:
@@ -915,6 +367,15 @@ def inject_seeds_into_directories(
         shm_path = os.path.join(effective_ipc_dir, f"{seed_id}.json")
         write_json(shm_path, seed)
 
+        # PKG-175-T1b: also drop the seed into the live fuzz output queue so movy's
+        # startup ingestion (out/queue) actually consumes it.
+        if effective_fuzz_root is not None:
+            write_json(
+                os.path.join(effective_fuzz_out, "queue", f"{seed_id}.json"),
+                seed,
+                allowed_root=effective_fuzz_root,
+            )
+
     # Additionally write combined ptb_seeds.json files for --ptb-files CLI option
     ptb_files_written = []
     for target, target_seed_list in seeds_by_target.items():
@@ -940,6 +401,7 @@ def inject_seeds_into_directories(
         "ptb_files_created": ptb_files_written,
         "injected_by_target": injected_by_target,
         "ipc_seeds_dir": effective_ipc_dir,
+        "fuzz_out_dir": effective_fuzz_out,
         "success": write_error_count == 0,
         "write_error_count": write_error_count,
         "write_errors": list(write_errors.values()),

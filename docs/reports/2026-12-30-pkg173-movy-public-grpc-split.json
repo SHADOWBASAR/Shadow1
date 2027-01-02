@@ -1,0 +1,110 @@
+{
+  "task_id": "PKG173-MOVY-PUBLIC-GRPC-SPLIT",
+  "title": "Movy public gRPC / local-fork RPC separation (VM1 without PARALLAX exposure)",
+  "status": "ok",
+  "revision": "0241059f359383442bf5c41a74278d89b9bd4743",
+  "worktree": {
+    "path": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "branch": "feat/openclaw-sync"
+  },
+  "timestamp_utc": "2026-12-30T17:46Z",
+  "mode": "write with backups; local commit only (no push); no mainnet TX; no credential/ACL/gateway change; no DB/graph/evidence reset; no unit restart",
+  "summary": "Movy now separates the public Sui mainnet gRPC (MOVY_PUBLIC_SUI_RPC_URL, hydration/reads/static/export) from the loopback local fork gRPC (MOVY_SUI_RPC_URL, execution/replay/patched control) with priority --rpc > env > default; public 21/21 hydration and a local fork test both returned RC 0 on VM1-EB, and Hermes still returns 401 without an API key.",
+  "env_contract": {
+    "MOVY_PUBLIC_SUI_RPC_URL": {
+      "value": "https://fullnode.mainnet.sui.io",
+      "scope": "public hydration / reads / sui static-analysis / analysis export-repo-info / analysis call-graph / analysis type-graph / sui trace-tx / sui test"
+    },
+    "MOVY_SUI_RPC_URL": {
+      "value": "http://127.0.0.1:9002",
+      "scope": "local fork execution / replay / patched control (sui fuzz, sui fuzz-one, sui replay-seed); loopback only, never exposed publicly"
+    },
+    "priority": "--rpc (or --public-rpc in the pipeline) > environment variable > built-in default",
+    "backward_compat": "existing --rpc/-r parameter preserved unchanged; env vars only supply the default when the flag is absent"
+  },
+  "changed_files": [
+    "external_frameworks/movy/crates/movy/src/sui/test.rs (--rpc binds MOVY_PUBLIC_SUI_RPC_URL; + Rust --rpc priority tests)",
+    "external_frameworks/movy/crates/movy/src/sui/static_analysis.rs (--rpc binds MOVY_PUBLIC_SUI_RPC_URL)",
+    "external_frameworks/movy/crates/movy/src/sui/fuzz.rs (--rpc binds MOVY_SUI_RPC_URL)",
+    "external_frameworks/movy/crates/movy/src/sui/fuzz_one.rs (--rpc binds MOVY_SUI_RPC_URL; also carries a pre-existing uncommitted fuzz-one outcome-classification refactor)",
+    "scripts/ops/movy_full_subcommand_pipeline.py (--public-rpc/--rpc + resolve_subcommand_rpc; SUBCOMMAND_RPC_KIND map)",
+    "tests/test_pkg133_movy_full_subcommand_pipeline.py (5 PKG-173 split tests; 15/15 pass)",
+    "scripts/ops/bootstrap_azure_vm_observability_and_openclaw_node.sh (systemd Environment=MOVY_PUBLIC_SUI_RPC_URL for rust-controller + orchestrator units)",
+    "config/shadow_telemetry_env.example (documented MOVY_PUBLIC_SUI_RPC_URL / MOVY_SUI_RPC_URL + priority)",
+    "docs/operations/movy_public_vs_fork_rpc.md (priority + contract documentation)"
+  ],
+  "host_changes": {
+    "shadow-vm1-eb (20.1.169.14)": {
+      "shadow_env": "created /srv/shadow/prod/shadow-env mode 0600 (keys: MOVY_PUBLIC_SUI_RPC_URL, MOVY_SUI_RPC_URL; no secrets)",
+      "backup_dir": "/srv/shadow/prod/backup-pkg173-20261230T174233Z (no prior shadow-env to back up)",
+      "op_runner": "/srv/shadow/prod/runs/pkg164-sustained-e1-20261230/pkg164_op_runner.py updated (sha256 before 1439224552fa720f865caf74b47a0a4991b4a3af5731efedcc7f6c30eea8a557 -> after 024779669c39fe699f93803970d68403126e4dca2fb1812f3745960794a3ed7d); backup .bak in backup dir; no unit restart",
+      "parallax_units": "none installed on VM1; loopback 127.0.0.1:9002 is a direct sui-fork process (not a unit), not publicly exposed"
+    },
+    "shadow-vm1 ersin5 (20.7.147.218)": {
+      "shadow_env": "updated /srv/shadow/prod/shadow-env mode 0600 (keys: MOVY_PUBLIC_SUI_RPC_URL, MOVY_SUI_RPC_URL; no secrets)",
+      "backup": "/srv/shadow/prod/backup-pkg173-20261230T174351Z/shadow-env.bak (prior file backed up)",
+      "parallax_units": "none installed on VM1; loopback 127.0.0.1:9002 is a direct process, not a unit"
+    }
+  },
+  "verification": {
+    "out_dir": "/srv/shadow/runs/pkg173-public-grpc-split-20261230T174325Z",
+    "public_21_21_hydration": {
+      "command": "movy sui fuzz -r https://fullnode.mainnet.sui.io --checkpoint 341905794 --graphql-deployment -o <out> --time-limit 5 --onchains <5> --objects <16> --include-packages <5> --exclude-packages 0x1,0x2,0x3 --exclude-modules 0x2::object_bag,0x2::kiosk",
+      "rc": 0,
+      "log_line": "Hydrated 21/21 live objects from gRPC https://fullnode.mainnet.sui.io",
+      "receipt": "public_hydration/grpc_hydration_receipt.json (4357 B; rpc_url=https://fullnode.mainnet.sui.io; hydrated_count=21; requested_count=21; hydration_digest_sha256=a081f2709f4f9c6fb77723521cf60172fdd71b6e0275c38085c48751a18e62dc)"
+    },
+    "local_fork_test": {
+      "command": "movy sui test -r http://127.0.0.1:9002 --checkpoint 341905794 --graphql-deployment --onchains <5> --objects <16> --include-packages <5> --exclude-packages 0x1,0x2,0x3 --exclude-modules 0x2::object_bag,0x2::kiosk --machine-output <out>/fork_test_report.json",
+      "rc": 0,
+      "log_line": "Hydrated 21/21 live objects from gRPC http://127.0.0.1:9002",
+      "reader_artifact": "fork_test_report.json (125123 B, TestRunReport v3)"
+    },
+    "live_proof_reproduction": {
+      "command": "movy sui test -r https://fullnode.mainnet.sui.io --onchains 0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d --trace --machine-output <out>/live_proof_test.json",
+      "rc": 0,
+      "log_line": "Hydrated 2/2 live objects from gRPC https://fullnode.mainnet.sui.io",
+      "reader_artifact": "live_proof_test.json (215373 B; task-cited /tmp/movy-public-test.json earlier measured 191265 B - size varies with the random trace seed)"
+    },
+    "python_tests": "tests/test_pkg133_movy_full_subcommand_pipeline.py -> 15 passed (10 pre-existing + 5 PKG-173 split tests)",
+    "rust_tests": "NOT EXECUTED - local target is x86_64-pc-windows-gnu without gcc, and VM1-EB has no cargo toolchain; the Rust --rpc priority tests are added but uncompiled. Functional Movy regression was exercised instead via the real movy 0.0.4 binary on VM1-EB (public 21/21 + fork RC 0)."
+  },
+  "hermes": {
+    "401_without_api_key": true,
+    "probe": "curl 'https://hermes.pyth.network/v2/updates/price/latest?ids[]=0x23d7315113f5b1d3ba7a83604c44b94d79f4fd69af77f804fc7f920a6dc65744&encoding=hex' -> HTTP 401 body 'unauthorized' (bare request without ids[] -> HTTP 400)",
+    "existing_aliases": [
+      "PYTH_HERMES_API_KEY",
+      "HERMES_API_KEY",
+      "PYTH_API_KEY"
+    ],
+    "alias_resolver": "scripts/ops/pyth_hermes_vaa_refresher.py::resolve_pyth_api_key (precedence PYTH_HERMES_API_KEY > HERMES_API_KEY > PYTH_API_KEY)",
+    "alias_present_on_hosts": {
+      "shadow-vm1-eb": "unset",
+      "shadow-vm1 ersin5": "unset"
+    },
+    "credential_change": "none (no key added, read, or printed)",
+    "blocker": "No Hermes API key is configured in any alias on either host; the signed-VAA Hermes path stays 401. Only the public on-chain Pyth PriceInfoObject fallback (status ONCHAIN_PYTH_PRICE_INFO) is available until the owner provisions a key."
+  },
+  "open_blockers": [
+    "Hermes API key absent (401) - owner must provision; no key/credential change was made.",
+    "Rust env binding is effective only after the next movy rebuild+deploy; movy 0.0.4 binary was not rebuilt (no cargo toolchain on VM1-EB; local target is windows-gnu without gcc).",
+    "op_runner split is written but not live: the 15 shadow-pkg164-* units were not restarted (no cutover without readback).",
+    "Pre-existing movy fuzz-one / replay-seed / trace-tx robustness panics (PKG172-T2) remain; unrelated to this split.",
+    "Canonical shadow-parallax-9002 unit is still not installed; the loopback :9002 fork runs as a direct process (not publicly exposed)."
+  ],
+  "evidence": {
+    "E1": [
+      "docs/reports/2026-12-30-pkg173-movy-public-grpc-split.json",
+      "git rev-parse HEAD == 0241059f359383442bf5c41a74278d89b9bd4743",
+      "/srv/shadow/runs/pkg173-public-grpc-split-20261230T174325Z/public_hydration/grpc_hydration_receipt.json (rpc_url=https://fullnode.mainnet.sui.io, hydrated_count=21)",
+      "/srv/shadow/runs/pkg173-public-grpc-split-20261230T174325Z/public_hydration.log ('Hydrated 21/21 live objects from gRPC https://fullnode.mainnet.sui.io')",
+      "/srv/shadow/runs/pkg173-public-grpc-split-20261230T174325Z/fork_test_report.json (125123 B) + fork_test.log ('Hydrated 21/21 ... http://127.0.0.1:9002')",
+      "/srv/shadow/runs/pkg173-public-grpc-split-20261230T174325Z/live_proof_test.json (215373 B) + live_proof.log ('Hydrated 2/2 ... https://fullnode.mainnet.sui.io')",
+      "/srv/shadow/prod/shadow-env (VM1-EB and ersin5 VM1) with backups in /srv/shadow/prod/backup-pkg173-20261230T174233Z and ...T174351Z",
+      "tests/test_pkg133_movy_full_subcommand_pipeline.py -> 15 passed"
+    ],
+    "E2": [],
+    "E3": 0
+  },
+  "full_loop_accepted": false
+}

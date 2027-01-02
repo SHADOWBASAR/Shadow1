@@ -1,0 +1,20 @@
+[Unit]
+Description=SHADOW Ersin5 VM2 assignments to the sole VM1 Python control writer
+After=network-online.target shadow-vm1-cross-node-evidence-transport.service shadow-rust-controller.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=azureuser
+Group=azureuser
+EnvironmentFile=-/srv/shadow/prod/shadow-env
+Environment=SHADOW_DATA_ROOT=/srv/shadow/prod
+Environment=SHADOW_IPC_DIR=/srv/shadow/prod/ipc
+Environment=PYTHONPATH=/srv/shadow/prod/repo/src:/srv/shadow/prod/repo
+Environment=PYTHONDONTWRITEBYTECODE=1
+WorkingDirectory=/srv/shadow/prod/repo
+ExecStart=/srv/shadow/prod/venv/bin/python3 /srv/shadow/prod/repo/scripts/ops/shadow_control_channel_bridge.py --assignment-control --ipc-dir /srv/shadow/prod/ipc --canonical-export /srv/shadow/prod/ipc/jetson/canonical_vm_leontief_atlas_priors.arrow --require-production-role vm1
+TimeoutStartSec=90
+
+[Install]
+WantedBy=multi-user.target

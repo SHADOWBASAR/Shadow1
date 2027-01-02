@@ -14,6 +14,11 @@ Contract:
   remains provenance but is excluded so later dry-run reads are repeatable.
 - Fail-closed on stale index (index commit not an ancestor of checkout HEAD)
   and on rollback imports (older commit than last imported ImportRun).
+- Fail-closed on unvalidated input paths and git arguments (Sonar
+  pythonsecurity:S8705/S8707): --repo must be an existing git worktree,
+  --index must resolve inside it (or an explicitly allowed
+  SHADOW_INDEX_ALLOWED_ROOTS root), index/DB commit ids must be 40-char hex
+  SHAs, and the git argument vector is exact-allowlisted before any subprocess.
 - Password only from env OPENCLAW_MEMORY_NEO4J_PASSWORD; never logged.
 - Default target is the LAN-PC ff (192.168.178.61): Neo4j bolt://192.168.178.61:17687;
   local Laptop-Docker (127.0.0.1) is decommissioned and NOT a default anymore.
@@ -32,9 +37,12 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
 DEFAULT_URI = "bolt://192.168.178.61:17687"  # LAN-PC ff; local Docker decommissioned
@@ -52,14 +60,83 @@ EXIT_PARITY = 4
 ALLOWED_LABELS = {"Crate", "Module", "Function", "DataflowChannel", "BlastRadius", "File", "ImportRun"}
 ALLOWED_RELS = {"DEFINED_IN", "CALLS"}
 
+# --- Input validation (Sonar pythonsecurity:S8705/S8707 remediation) ---------
+
+COMMIT_SHA_RE = re.compile(r"[0-9a-f]{40}")
+
+
+def _extra_allowed_roots() -> List[Path]:
+    """Additional canonical read roots from SHADOW_INDEX_ALLOWED_ROOTS."""
+    roots: List[Path] = []
+    for item in os.environ.get("SHADOW_INDEX_ALLOWED_ROOTS", "").split(os.pathsep):
+        text = item.strip()
+        if text:
+            roots.append(Path(text).expanduser().resolve())
+    return roots
+
+
+def _contained_in_roots(path: Path, roots: Iterable[Path]) -> bool:
+    return any(path == root or path.is_relative_to(root) for root in roots)
+
+
+def resolve_repo_root(raw: str) -> Path:
+    """Canonical allowed --repo root: an existing git worktree/checkout (S8707).
+
+    Symlinks are resolved and option-like/null-byte values are rejected before
+    any git subprocess or index read happens.
+    """
+    text = str(raw or "").strip()
+    if not text or "\x00" in text:
+        raise ValueError("repo path must be non-empty and free of null bytes")
+    if text.startswith("-"):
+        raise ValueError("repo path must not look like a CLI option: " + text[:64])
+    resolved = Path(text).expanduser().resolve()
+    if not resolved.is_dir():
+        raise ValueError("repo path is not an existing directory: " + str(resolved))
+    if not (resolved / ".git").exists():
+        raise ValueError("repo path is not a git worktree/checkout (missing .git): " + str(resolved))
+    return resolved
+
+
+def resolve_index_file(repo: Path, raw: str) -> Path:
+    """Resolve --index inside canonical allowed roots (S8707).
+
+    Rejects traversal (".."), absolute escapes and symlink escapes before the
+    file is opened; only the resolved repo root (plus explicit
+    SHADOW_INDEX_ALLOWED_ROOTS entries) is a canonical allowed root.
+    """
+    text = str(raw or "").strip()
+    if not text or "\x00" in text:
+        raise ValueError("index path must be non-empty and free of null bytes")
+    if text.startswith("-"):
+        raise ValueError("index path must not look like a CLI option: " + text[:64])
+    candidate = Path(text)
+    resolved = (candidate if candidate.is_absolute() else repo / candidate).expanduser().resolve()
+    roots = [repo] + _extra_allowed_roots()
+    if not _contained_in_roots(resolved, roots):
+        raise ValueError("index path outside allowed roots rejected: " + str(resolved))
+    if not resolved.is_file():
+        raise ValueError("index not found: " + str(resolved))
+    return resolved
+
+
+def _default_read_roots() -> List[Path]:
+    """Fallback roots for direct content_sha256_of callers (cwd/temp + env)."""
+    return [Path.cwd().resolve(), Path(tempfile.gettempdir()).resolve()] + _extra_allowed_roots()
+
 
 def utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def content_sha256_of(path: str) -> str:
+def content_sha256_of(path: str, allowed_roots: Optional[Iterable[Path]] = None) -> str:
+    """Hash the index artifact with containment enforced before open (S8707)."""
+    resolved = Path(str(path)).expanduser().resolve()
+    roots = list(allowed_roots) if allowed_roots is not None else _default_read_roots()
+    if not _contained_in_roots(resolved, roots):
+        raise ValueError("read path outside allowed roots rejected: " + str(resolved))
     h = hashlib.sha256()
-    with open(path, "rb") as fh:
+    with open(resolved, "rb") as fh:
         for chunk in iter(lambda: fh.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
@@ -75,9 +152,47 @@ def symbol_node_id(commit: str, path: str, sym: str, kind: str, line: int) -> st
     return node_id(commit, path, sym, kind) + ":" + str(line)
 
 
+def _is_commit_sha_or_head(value: object) -> bool:
+    return isinstance(value, str) and (value == "HEAD" or COMMIT_SHA_RE.fullmatch(value) is not None)
+
+
+def _validate_git_repo_arg(repo: str) -> str:
+    text = str(repo or "")
+    if not text or "\x00" in text:
+        raise ValueError("git repo argument must be non-empty and free of null bytes")
+    if text.startswith("-"):
+        raise ValueError("git repo argument must not look like a git option: " + text[:64])
+    return text
+
+
+def _validate_git_args(args: Iterable[str]) -> List[str]:
+    """Exact git argument-vector allowlist (Sonar pythonsecurity:S8705).
+
+    Only the two shapes this importer needs are permitted; commit positions
+    must be 40-char hex SHAs or the literal HEAD so index/DB-sourced values can
+    never flip into git option position. Flat character classes, linear time.
+    """
+    argv = [str(a) for a in args]
+    if any("\x00" in a for a in argv):
+        raise ValueError("git arguments must be free of null bytes")
+    if argv == ["rev-parse", "HEAD"]:
+        return argv
+    if (
+        len(argv) == 4
+        and argv[0] == "merge-base"
+        and argv[1] == "--is-ancestor"
+        and _is_commit_sha_or_head(argv[2])
+        and _is_commit_sha_or_head(argv[3])
+    ):
+        return argv
+    raise ValueError("unsafe git argument vector rejected: " + " ".join(argv)[:120])
+
+
 def _git(repo: str, *args: str) -> subprocess.CompletedProcess:
+    safe_repo = _validate_git_repo_arg(repo)
+    safe_argv = _validate_git_args(args)
     return subprocess.run(
-        ["git", "-C", repo, *args],
+        ["git", "-C", safe_repo, *safe_argv],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -88,7 +203,7 @@ def _git(repo: str, *args: str) -> subprocess.CompletedProcess:
 def check_index_freshness(repo: str, index: Dict[str, Any]) -> Dict[str, Any]:
     """Fail-closed: index source_revision.commit must be HEAD or an ancestor of HEAD."""
     index_commit = index.get("source_revision", {}).get("commit")
-    if not index_commit or len(index_commit) != 40:
+    if not isinstance(index_commit, str) or COMMIT_SHA_RE.fullmatch(index_commit) is None:
         raise ValueError("index has no valid source_revision.commit")
     head = _git(repo, "rev-parse", "HEAD")
     if head.returncode != 0:
@@ -355,6 +470,11 @@ def check_no_rollback(tx: Any, commit: str, repo: Optional[str]) -> None:
     if recs:
         last = recs[0]["c"]
         if last != commit:
+            if not _is_commit_sha_or_head(last):
+                raise ValueError(
+                    "fail-closed: last imported ImportRun commit is not a valid "
+                    "40-char hex sha: " + repr(last)[:60]
+                )
             if not repo:
                 raise ValueError(
                     "fail-closed: no repo passed to the rollback check "
@@ -574,23 +694,26 @@ def main(argv: Optional[List[str]] = None) -> int:
                     help="required for writes; default is dry-run")
     args = ap.parse_args(argv)
 
-    index_path = os.path.join(args.repo, args.index)
-    if not os.path.isfile(index_path):
-        print("FAIL index not found: " + index_path, file=sys.stderr)
+    try:
+        repo_path = resolve_repo_root(args.repo)
+        index_path = resolve_index_file(repo_path, args.index)
+    except ValueError as exc:
+        print("FAIL " + str(exc), file=sys.stderr)
         return EXIT_VALIDATION
+    repo = str(repo_path)
     with open(index_path, encoding="utf-8") as fh:
         index = json.load(fh)
-    sha = content_sha256_of(index_path)
+    sha = content_sha256_of(str(index_path), allowed_roots=[repo_path] + _extra_allowed_roots())
 
     try:
-        freshness = check_index_freshness(args.repo, index)
+        freshness = check_index_freshness(repo, index)
     except ValueError as exc:
         print("FAIL " + str(exc), file=sys.stderr)
         return EXIT_VALIDATION
 
     commit = freshness["index_commit"]
     plan = build_plan(index, commit, sha, utc_now_iso())
-    plan["repo"] = args.repo  # rollback check uses --repo, never cwd
+    plan["repo"] = repo  # rollback check uses the resolved --repo, never cwd
     content_digests = plan_content_digests(plan)
     print(json.dumps({
         "mode": "apply" if args.apply else ("dry-run-read" if args.dry_run_read else "dry-run"),

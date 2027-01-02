@@ -66,11 +66,18 @@ def _git(args: list[str]) -> str:
     return proc.stdout
 
 
+def _canonical_lf_bytes(path: Path) -> bytes:
+    """Return the canonical LF bytes used by every versioned manifest pin."""
+    return path.read_bytes().replace(b"\r\n", b"\n")
+
+
+def _canonical_size(path: Path) -> int:
+    return len(_canonical_lf_bytes(path))
+
+
 def _sha256(path: Path) -> str:
     h = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
+    h.update(_canonical_lf_bytes(path))
     return h.hexdigest().upper()
 
 
@@ -120,10 +127,23 @@ def _reanchored_meta(report: dict, rel: str, base: dict) -> dict:
                                             -> post_pkg162_ersin5_telemetry_status_sync.changed_files_current_state
     - 2026-12-30 PKG163-MAIN-MERGE-REANCHOR -> post_pkg163_main_merge.changed_files_current_state
     - 2026-12-30 PKG171-CLEAN-INTEGRATION -> post_pkg171_clean_integration.changed_files_current_state
+    - 2026-12-31 ERSIN5-CANONICAL-ROOT-DEPLOY (writer) + ERSIN5-CANONICAL-ROOT-DEPLOY-REANCHOR (pins)
+                                            -> post_ersin5_canonical_root_deploy_2026_12_31.changed_files_current_state
+    - 2027-01-01 ADO75-FINAL-REANCHOR -> post_ado75_final_reanchor_2027_01_01.changed_files_current_state
+    - 2027-01-01 ADO98-CONFIG-REANCHOR -> post_ado98_config_reanchor_2027_01_01.changed_files_current_state
+    - 2027-01-01 PKG174-LIVE-RESUME-REANCHOR -> post_pkg174_live_resume_reanchor_2027_01_01.changed_files_current_state
+    - 2027-01-01 PKG174-DEPLOYMENT-SSOT-REANCHOR -> post_pkg174_deployment_ssot_reanchor_2027_01_01.changed_files_current_state
+    - 2027-01-01 SSOT-APPLY-NATIVE-R1 -> post_ssot_apply_native_r1_reanchor_2027_01_01.changed_files_current_state
     Files not re-pinned by any round keep the caller-provided base anchor (PKG159-era or
     ERSIN3-era), so every original hash remains verifiable.
     """
     for round_key in (
+        "post_ssot_apply_native_r1_reanchor_2027_01_01",
+        "post_pkg174_deployment_ssot_reanchor_2027_01_01",
+        "post_pkg174_live_resume_reanchor_2027_01_01",
+        "post_ado98_config_reanchor_2027_01_01",
+        "post_ado75_final_reanchor_2027_01_01",
+        "post_ersin5_canonical_root_deploy_2026_12_31",
         "post_pkg171_clean_integration",
         "post_pkg163_main_merge",
         "post_pkg162_ersin5_telemetry_status_sync",
@@ -137,6 +157,87 @@ def _reanchored_meta(report: dict, rel: str, base: dict) -> dict:
     return base[rel]
 
 
+def test_post_ado98_config_reanchor_is_additive_and_current(report: dict) -> None:
+    anchor = report["post_ado98_config_reanchor_2027_01_01"]
+    assert anchor["task_id"] == "ADO98-CONFIG-REANCHOR"
+    assert anchor["source_commit"] == "634adf254c7cf3355da4028c7efa9b96fa3b9aa0"
+    assert anchor["original_manifest_unchanged"] is True
+    assert anchor["additive_only"] is True
+    assert anchor["E2"] == 0 and anchor["E3"] == 0
+    assert anchor["full_loop_accepted"] is False
+    assert set(anchor["changed_files_current_state"]) == {"config/environments.json"}
+    meta = _reanchored_meta(report, "config/environments.json", anchor["changed_files_current_state"])
+    assert meta["sha256"] == "2F10E4F0F0673627E5E0613A5200222E0D98572CE73100CCB9AC0B88262078FE"
+    assert meta["bytes"] == 93782
+    assert meta["lines"] == 957
+
+
+def test_post_pkg174_live_resume_reanchor_preserves_historical_pins(report: dict) -> None:
+    anchor = report["post_pkg174_live_resume_reanchor_2027_01_01"]
+    assert anchor["task_id"] == "PKG174-LIVE-RESUME-REANCHOR"
+    assert anchor["original_manifest_unchanged"] is True
+    assert anchor["additive_only"] is True
+    assert anchor["E2"] == 0 and anchor["E3"] == 0
+    assert anchor["full_loop_accepted"] is False
+    assert set(anchor["changed_files_current_state"]) == {
+        "docs/openclaw_queue.json",
+        "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
+    }
+    queue = anchor["changed_files_current_state"]["docs/openclaw_queue.json"]
+    assert queue["sha256"] == "F2F70EE1FE08B5D2B0F26E446DE71F82BADF76BC69804ACC976C9818599CAA38"
+    assert queue["bytes"] == 98931 and queue["lines"] == 1405
+    wiring = anchor["changed_files_current_state"]["docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json"]
+    assert wiring["sha256"] == "56550C988EDABFFEF4FBAC53E93F105EDD99DFB8F74D9F197D29272E73A644B4"
+    assert wiring["bytes"] == 1941408 and wiring["lines"] == 206
+
+
+def test_post_pkg174_deployment_ssot_reanchor_is_additive_and_current(report: dict) -> None:
+    anchor = report["post_pkg174_deployment_ssot_reanchor_2027_01_01"]
+    assert anchor["task_id"] == "PKG174-DEPLOYMENT-SSOT-REANCHOR"
+    assert anchor["source_commit"] == "bb2529e63ddc3803cb059abff453e6b4c98b587d"
+    assert anchor["original_manifest_unchanged"] is True
+    assert anchor["additive_only"] is True
+    assert anchor["E2"] == 0 and anchor["E3"] == 0
+    assert anchor["full_loop_accepted"] is False
+    assert set(anchor["changed_files_current_state"]) == {
+        "docs/openclaw_queue.json",
+        "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
+    }
+    # Historical PKG174 pins remain asserted against their own round. The
+    # current-file checks for the newer R1 round live in the additive test
+    # below, so this assertion is not weakened by the routing update.
+    queue = anchor["changed_files_current_state"]["docs/openclaw_queue.json"]
+    assert queue["sha256"] == "F188A6485DEAD109BD2BB68DF4898741CA5547E7D76AFA4CFF6EDF35CBF63F7F"
+    assert queue["bytes"] == 107478 and queue["lines"] == 1617
+    wiring = anchor["changed_files_current_state"]["docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json"]
+    assert wiring["sha256"] == "E17698F1DE63CC04E0EF82050E44B42FA37D2E9B0018427149F52A968D3EAF88"
+    assert wiring["bytes"] == 1948481 and wiring["lines"] == 405
+
+
+def test_post_ssot_apply_native_r1_reanchor_is_additive_and_current(report: dict) -> None:
+    """R1 is additive; historical PKG174 assertions above remain intact."""
+    anchor = report["post_ssot_apply_native_r1_reanchor_2027_01_01"]
+    assert anchor["task_id"] == "SSOT-APPLY-NATIVE-R1-REANCHOR"
+    assert anchor["source_commit"] == "300fed496c770d0d218df5afe4a0f7a61c757ff7"
+    assert anchor["original_manifest_unchanged"] is True
+    assert anchor["additive_only"] is True
+    assert anchor["E2"] == 0 and anchor["E3"] == 0
+    assert anchor["full_loop_accepted"] is False
+    assert set(anchor["changed_files_current_state"]) == {
+        "docs/openclaw_queue.json",
+        "docs/progress.json",
+        "docs/coordination.json",
+        "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
+    }
+    for rel, pinned in anchor["changed_files_current_state"].items():
+        meta = _reanchored_meta(report, rel, anchor["changed_files_current_state"])
+        assert meta == pinned
+        path = REPO / rel
+        assert _sha256(path) == meta["sha256"].upper()
+        assert _canonical_size(path) == meta["bytes"]
+        assert len(path.read_text(encoding="utf-8", errors="replace").splitlines()) == meta["lines"]
+
+
 def test_manifest_sha256_anchors(report: dict) -> None:
     entries = report["source_sha256"]
     assert len(entries) >= 12
@@ -145,7 +246,7 @@ def test_manifest_sha256_anchors(report: dict) -> None:
         path = REPO / rel
         assert path.is_file(), f"manifest file missing: {rel}"
         assert _sha256(path) == meta["sha256"].upper(), f"sha256 drift: {rel}"
-        assert path.stat().st_size == meta["bytes"], f"byte drift: {rel}"
+        assert _canonical_size(path) == meta["bytes"], f"byte drift: {rel}"
         text = path.read_text(encoding="utf-8", errors="replace")
         assert len(text.splitlines()) == meta["lines"], f"line drift: {rel}"
         # Original PKG159-era manifest entry must remain present and untouched for every file.
@@ -365,7 +466,7 @@ def test_post_ersin3_topology_sync_section(report: dict) -> None:
         path = REPO / rel
         assert path.is_file(), f"post-sync manifest file missing: {rel}"
         assert _sha256(path) == meta["sha256"].upper(), f"post-sync sha256 drift: {rel}"
-        assert path.stat().st_size == meta["bytes"], f"post-sync byte drift: {rel}"
+        assert _canonical_size(path) == meta["bytes"], f"post-sync byte drift: {rel}"
         text = path.read_text(encoding="utf-8", errors="replace")
         assert len(text.splitlines()) == meta["lines"], f"post-sync line drift: {rel}"
         # Original PKG159-ERSIN3 manifest entry must remain present and untouched for every file.
@@ -446,7 +547,7 @@ def test_post_pkg160_execution_section(report: dict) -> None:
         path = REPO / rel
         assert path.is_file(), f"pkg160 manifest file missing: {rel}"
         assert _sha256(path) == meta["sha256"].upper(), f"pkg160 sha256 drift: {rel}"
-        assert path.stat().st_size == meta["bytes"], f"pkg160 byte drift: {rel}"
+        assert _canonical_size(path) == meta["bytes"], f"pkg160 byte drift: {rel}"
         text = path.read_text(encoding="utf-8", errors="replace")
         assert len(text.splitlines()) == meta["lines"], f"pkg160 line drift: {rel}"
         assert meta.get("reason"), f"pkg160 re-anchor reason missing: {rel}"
@@ -498,7 +599,7 @@ def test_post_pkg162_ersin5_ssot_sync_section(report: dict) -> None:
         path = REPO / rel
         assert path.is_file(), f"ersin5 manifest file missing: {rel}"
         assert _sha256(path) == meta["sha256"].upper(), f"ersin5 sha256 drift: {rel}"
-        assert path.stat().st_size == meta["bytes"], f"ersin5 byte drift: {rel}"
+        assert _canonical_size(path) == meta["bytes"], f"ersin5 byte drift: {rel}"
         text = path.read_text(encoding="utf-8", errors="replace")
         assert len(text.splitlines()) == meta["lines"], f"ersin5 line drift: {rel}"
         assert meta.get("reason"), f"ersin5 re-anchor reason missing: {rel}"
@@ -555,7 +656,7 @@ def test_post_pkg162_ersin5_active_config_sync_section(report: dict) -> None:
         path = REPO / rel
         assert path.is_file(), f"active-config manifest file missing: {rel}"
         assert _sha256(path) == meta["sha256"].upper(), f"active-config sha256 drift: {rel}"
-        assert path.stat().st_size == meta["bytes"], f"active-config byte drift: {rel}"
+        assert _canonical_size(path) == meta["bytes"], f"active-config byte drift: {rel}"
         text = path.read_text(encoding="utf-8", errors="replace")
         assert len(text.splitlines()) == meta["lines"], f"active-config line drift: {rel}"
         assert meta.get("reason"), f"active-config re-anchor reason missing: {rel}"

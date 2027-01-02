@@ -1,0 +1,11 @@
+[Unit]
+Description=Run SHADOW VM1 measured-input source replication every 60s
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import io
 import json
+import subprocess
+import sys
 from contextlib import redirect_stdout
 from pathlib import Path
 
@@ -378,13 +381,11 @@ def test_pkg161_162_modules_channels_and_master_anchors(loaded_index: dict) -> N
     } <= edge_ids
 
     master = json.loads((REPO_ROOT / "docs" / "00-MASTER-INDEX.json").read_text(encoding="utf-8"))
-    # PKG162-SSOT-TEST-REANCHOR (2026-12-29): verified_commit tracks the observed HEAD
-    # (56d5a0b3 backup commit), not the PKG159-era de3307f6.
-    # PKG171-T8-REANCHOR (2026-12-30): verified_commit tracks the observed HEAD;
-    # the T8 SSOT sync reanchored it to the 0625aec3 freeze commit.
-    assert master["verified_commit"] == "0625aec32b465c66bcbb9df7723f041051e42a2e"
-    # PKG171-T8-REANCHOR: T8 SSOT set active_pkg to PKG-165.
-    assert master["active_pkg"] == "PKG-165"
+    # PKG174-SSOT-REANCHOR (2026-12-31): the coordinated SSOT update moved
+    # from the PKG165/T8 0625aec3 head to the published 0622ae90 integration.
+    assert master["verified_commit"] == "0622ae90493d29e77ac46e36d9c897db163707ab"
+    # The same coordinated reanchor advanced active_pkg from PKG-165 to PKG-174.
+    assert master["active_pkg"] == "PKG-174"
     assert master["worktree_dirty"] is True
     for anchor in (
         "pkg160_p0a_p1a2_execution_2026_12_28",
@@ -393,3 +394,53 @@ def test_pkg161_162_modules_channels_and_master_anchors(loaded_index: dict) -> N
         "pkg162_ersin5_ssot_sync_2026_12_29",
     ):
         assert anchor in master
+
+
+def test_render_ai_ignores_is_crlf_stable_and_always_denies_git(tmp_path: Path) -> None:
+    root = tmp_path
+    (root / "src").mkdir()
+    (root / "out").mkdir()
+    (root / ".git").write_text("gitdir: elsewhere", encoding="utf-8")
+    config_path = root / "config" / "index_allowlist.json"
+    config_path.parent.mkdir()
+    config = {
+        "schema_version": 1,
+        "include_root_files": True,
+        "include_dirs": ["src"],
+        "outputs": [".aiexclude"],
+    }
+    lf_config = (json.dumps(config, indent=2) + "\n").encode("utf-8")
+    config_path.write_bytes(lf_config.replace(b"\n", b"\r\n"))
+    script = REPO_ROOT / "scripts" / "indexing" / "render_ai_ignores.py"
+
+    def run(*args: str):
+        return subprocess.run(
+            [sys.executable, str(script), "--root", str(root), *args],
+            capture_output=True,
+        )
+
+    written = run("--write")
+    assert written.returncode == 0, written.stderr.decode("utf-8", errors="replace")
+    first = (root / ".aiexclude").read_bytes()
+    text = first.decode("utf-8")
+    expected_hash = hashlib.sha256(lf_config).hexdigest()[:16]
+    assert f"allowlist sha256 {expected_hash}" in text
+    assert "/.git/" in text.splitlines()
+    assert "/out/" in text.splitlines()
+
+    # LF and CRLF allowlist bytes must render and check identically.
+    config_path.write_bytes(lf_config)
+    checked = run("--check")
+    assert checked.returncode == 0, checked.stderr.decode("utf-8", errors="replace")
+    written = run("--write")
+    assert written.returncode == 0, written.stderr.decode("utf-8", errors="replace")
+    assert (root / ".aiexclude").read_bytes() == first
+
+    # A real CI .git directory must not change the generated output either.
+    (root / ".git").unlink()
+    (root / ".git").mkdir()
+    checked = run("--check")
+    assert checked.returncode == 0, checked.stderr.decode("utf-8", errors="replace")
+    written = run("--write")
+    assert written.returncode == 0, written.stderr.decode("utf-8", errors="replace")
+    assert (root / ".aiexclude").read_bytes() == first

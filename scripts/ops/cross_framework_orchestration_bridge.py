@@ -337,6 +337,21 @@ def _run_petri_closure_queue_step(
     return published
 
 
+def run_cross_node_ucb_effect(**kwargs: Any) -> Dict[str, Any]:
+    """Run the bounded VM1 -> VM2 -> UCB reader/effect contract.
+
+    The implementation lives beside the Jetson transport so the same lane
+    validator is used by the CLI and by this orchestration entrypoint.  All
+    paths (including the target bus) are supplied by the caller; production
+    defaults are never selected implicitly and no Neo4j operation is made.
+    """
+    from scripts.ops.sync_jetson_leontief_cross_node import (
+        run_generation_bound_ucb_effect,
+    )
+
+    return run_generation_bound_ucb_effect(**kwargs)
+
+
 def run_cross_framework_bridge(
     *,
     node_id: str,

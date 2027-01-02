@@ -29,7 +29,8 @@ pub struct SuiTestArgs {
     #[arg(
         short,
         long,
-        help = "rpc to use",
+        help = "rpc to use (priority: --rpc > MOVY_PUBLIC_SUI_RPC_URL > public mainnet gRPC default). Public hydration / read / static / export path; never a local fork.",
+        env = "MOVY_PUBLIC_SUI_RPC_URL",
         default_value = "https://fullnode.mainnet.sui.io"
     )]
     pub rpc: SuiGrpcArg,
@@ -368,4 +369,77 @@ async fn dump_only_init(
     }
 
     Ok(())
+}
+
+/// PKG-173: the `--rpc` endpoint resolves by priority `--rpc` > env var > default.
+/// Public read subcommands (`sui test`, `sui static-analysis`) bind
+/// `MOVY_PUBLIC_SUI_RPC_URL`; local fork execution subcommands (`sui fuzz`,
+/// `sui fuzz-one`) bind `MOVY_SUI_RPC_URL`. The default stays the public
+/// mainnet gRPC so an unset environment never silently targets a local fork.
+#[cfg(test)]
+mod rpc_env_priority_tests {
+    use super::SuiGrpcArg;
+    use crate::sui::SuiSubcommand;
+    use crate::{MovyCommand, MovySubcommand};
+    use clap::Parser;
+    use std::sync::Mutex;
+
+    // Serializes the tests that mutate process-wide environment variables.
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    fn parse_rpc(args: &[&str]) -> SuiGrpcArg {
+        match MovyCommand::try_parse_from(args).expect("args must parse").cmd {
+            MovySubcommand::Sui(sui) => match sui.cmd {
+                SuiSubcommand::Test(a) => a.rpc,
+                SuiSubcommand::FuzzOne(a) => a.rpc,
+                _ => panic!("unexpected subcommand for this test"),
+            },
+            _ => panic!("expected sui subcommand"),
+        }
+    }
+
+    fn label(arg: &SuiGrpcArg) -> String {
+        match arg {
+            SuiGrpcArg::Plain(u) | SuiGrpcArg::QuickNode(u, _, _) => u.clone(),
+        }
+    }
+
+    #[test]
+    fn explicit_rpc_flag_has_highest_priority() {
+        let _guard = ENV_LOCK.lock().unwrap();
+        // SAFETY: env mutation is serialized by ENV_LOCK within this test binary.
+        unsafe { std::env::set_var("MOVY_PUBLIC_SUI_RPC_URL", "https://env.example.invalid") };
+        let parsed = parse_rpc(&["movy", "sui", "test", "-r", "http://127.0.0.1:9002"]);
+        unsafe { std::env::remove_var("MOVY_PUBLIC_SUI_RPC_URL") };
+        assert_eq!(label(&parsed), "http://127.0.0.1:9002");
+    }
+
+    #[test]
+    fn public_env_beats_default_for_read_subcommands() {
+        let _guard = ENV_LOCK.lock().unwrap();
+        unsafe { std::env::set_var("MOVY_PUBLIC_SUI_RPC_URL", "https://public.example.invalid") };
+        let parsed = parse_rpc(&["movy", "sui", "test"]);
+        unsafe { std::env::remove_var("MOVY_PUBLIC_SUI_RPC_URL") };
+        assert_eq!(label(&parsed), "https://public.example.invalid");
+    }
+
+    #[test]
+    fn fork_env_beats_default_for_execution_subcommands() {
+        let _guard = ENV_LOCK.lock().unwrap();
+        unsafe { std::env::set_var("MOVY_SUI_RPC_URL", "http://127.0.0.1:9002") };
+        let parsed = parse_rpc(&["movy", "sui", "fuzz-one"]);
+        unsafe { std::env::remove_var("MOVY_SUI_RPC_URL") };
+        assert_eq!(label(&parsed), "http://127.0.0.1:9002");
+    }
+
+    #[test]
+    fn default_is_public_mainnet_when_env_unset() {
+        let _guard = ENV_LOCK.lock().unwrap();
+        unsafe {
+            std::env::remove_var("MOVY_PUBLIC_SUI_RPC_URL");
+            std::env::remove_var("MOVY_SUI_RPC_URL");
+        }
+        let parsed = parse_rpc(&["movy", "sui", "test"]);
+        assert_eq!(label(&parsed), "https://fullnode.mainnet.sui.io");
+    }
 }

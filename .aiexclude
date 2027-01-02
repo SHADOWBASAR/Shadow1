@@ -16,30 +16,28 @@
 /.github/agents/
 /.github/instructions/
 /.github/schemas/
-/.openclaw/
 /.pytest_cache/
-/.venv/
+/.tmp_vm2_nested_resume_error/
 /.vscode/
 /ARCHITWEKTURIDEEN/
 /ArCHitektur DIAGrAMME/
-/__pycache__/
 /archive/
 /artifacts/
 /azure/
+/backup-ersinbasar-453156ba-20270101T0523Z/
+/backup-ersinbasar-ad8f4e0e-20270101T0523Z/
 /bicep/
 /cloud_platform/_archive_202611/
+/cr_smt_queue_r3_baseline/
 /data/bigquery_mirror/
 /data/cloud_results_backup/
 /data/corpus/
 /data/cosmos_mirror/
-/data/data/
 /data/eval/
 /data/findings/
 /data/knowledge/kuzu_store/
 /data/memory/
-/data/movy_runs/
 /data/oracles/
-/data/shm_ipc/
 /data/verification/
 /docs/history/
 /docs/recovery-evidence/
@@ -55,14 +53,10 @@
 /scripts/_archive_202611/
 /skills-catalog/
 /state/
-/target/
-/target_movy_export_guard/
 /terraform/
-/tools/
 
 # --- nicht freigegebene Einzeldateien (root-verankert) ---
 /.github/copilot-instructions.md
-/data/cloud_results_backup_full.zip
 /data/master_100plus_verified_findings_catalog_v4.json
 /data/verified_multi_combination_audit_20261105.json
 

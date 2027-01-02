@@ -71,13 +71,16 @@ multi-graph-and-leontief-parity:
   image: python:3.12-slim
   timeout: 12m
   script:
-    - apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+    - apt-get update && apt-get install -y --no-install-recommends git build-essential && rm -rf /var/lib/apt/lists/*
     - 'python -m pip install --quiet --only-binary=:all: kuzu==0.11.3 ladybug==0.24.0 arcadedb==26.11.1.post3 numpy==2.2.6 pyarrow==20.0.0 scipy duckdb PyYAML tree-sitter pytest==9.0.2 jsonschema z3-solver'
     - mkdir -p artifacts/gitlab-graph-parity
     - python research/quality_atlas/graph_engine_parity_smoke.py kuzu > artifacts/gitlab-graph-parity/kuzu.json
     - python research/quality_atlas/graph_engine_parity_smoke.py ladybug > artifacts/gitlab-graph-parity/ladybug.json
     - python research/quality_atlas/graph_engine_parity_smoke.py arcadedb > artifacts/gitlab-graph-parity/arcadedb.json
-    - python -m pytest -q -p no:cacheprovider tests/test_pkg31_multigraph_arrow_and_cpg_links.py tests/test_pkg30_pkg32_live_leontief_atlas_and_antifp.py tests/test_arcadedb_ladybug_leontief_closed_loop.py tests/test_pkg39_zero_json_streaming_supradiim_and_hdc.py research/quality_atlas/test_effort_leontief.py tests/test_pkg163_algebra_ac_live_wiring.py tests/test_pkg163_algebra_d_live_wiring.py tests/test_pkg163_ci_security.py tests/test_pkg163_coderabbit_crosscut.py tests/test_pkg163_daemon_durable_state.py tests/test_pkg163_daemon_realignment_fix.py tests/test_pkg163_edge_review_fixes.py tests/test_pkg163_neo4j_l3_readiness.py tests/test_pkg163_outbox_coderabbit.py tests/test_pkg163_r2_edge_math_hardening.py tests/test_pkg163_registry_repair.py tests/test_pkg163_scheduler_nonfinite.py tests/test_pkg163_scheduler_state_review_fixes.py tests/test_pkg163_scripts_config_review_fixes.py tests/test_pkg163_single_ssd_paths.py tests/test_pkg163_tree_sitter_batch.py
+    # ERSIN5-CI-REGISTRATION (2026-12-31): cross-node / Jetson full-chain + fixture tests.
+    # ERSIN5-CI-TEST-REGISTRATION (2026-12-31): seven committed Ersin5/Sonar/tree-sitter fix suites
+    # appended below; the committed V7 verifier suite is included.
+    - python -m pytest -q -p no:cacheprovider tests/test_pkg31_multigraph_arrow_and_cpg_links.py tests/test_pkg30_pkg32_live_leontief_atlas_and_antifp.py tests/test_arcadedb_ladybug_leontief_closed_loop.py tests/test_pkg39_zero_json_streaming_supradiim_and_hdc.py research/quality_atlas/test_effort_leontief.py tests/test_pkg163_algebra_ac_live_wiring.py tests/test_pkg163_algebra_d_live_wiring.py tests/test_pkg163_ci_security.py tests/test_pkg163_coderabbit_crosscut.py tests/test_pkg163_daemon_durable_state.py tests/test_pkg163_daemon_realignment_fix.py tests/test_pkg163_edge_review_fixes.py tests/test_pkg163_neo4j_l3_readiness.py tests/test_pkg163_outbox_coderabbit.py tests/test_pkg163_r2_edge_math_hardening.py tests/test_pkg163_registry_repair.py tests/test_pkg163_scheduler_nonfinite.py tests/test_pkg163_scheduler_state_review_fixes.py tests/test_pkg163_scripts_config_review_fixes.py tests/test_pkg163_single_ssd_paths.py tests/test_pkg163_tree_sitter_batch.py tests/test_ersin5_production_wiring.py tests/test_ersin5_pyth_control_compatibility.py tests/test_leontief_ucb_loop_systemd_unit.py tests/test_ersin5_cross_node_review_fixes.py tests/test_w11_depth_store.py tests/test_cognitive_ipc_effect_r1.py tests/test_pkg85_jetson_cross_node_receipt.py tests/test_cross_node_jetson_effect.py tests/test_g0_cross_node_contracts.py tests/test_pkg157_control_channel.py tests/test_pkg157_jetson_generation.py tests/test_move_tree_sitter_grammar_deploy.py tests/test_ersin5_v7_verifiers.py tests/test_ersin5_prometheus_inventory.py tests/test_sonar_runtime_scheduler_fixes.py tests/test_ersin5_canonical_root_deploy.py tests/test_ersin5_leontief_live_inputs.py tests/test_sonar_cli_path_injection_fixes.py
   artifacts:
     when: always
     expire_in: 7 days
@@ -90,14 +93,24 @@ rust-controller-and-crates-verify:
   timeout: 25m
   variables:
     CARGO_TERM_COLOR: always
+    # ERSIN5/CodeRabbit R3 (2026-12-31): explicit pyarrow-capable interpreter for pkg105.
+    SHADOW_PYTHON_BIN: /tmp/shadow-pkg105-pyarrow-venv/bin/python3
   before_script:
-    - apt-get update && apt-get install -y --no-install-recommends pkg-config libssl-dev clang z3 python3 python-is-python3 python3-pytest python3-jsonschema && rm -rf /var/lib/apt/lists/*
+    - apt-get update && apt-get install -y --no-install-recommends pkg-config libssl-dev clang z3 python3 python-is-python3 python3-pytest python3-jsonschema python3-venv && rm -rf /var/lib/apt/lists/*
   script:
     - python3 scripts/release/gitops_guard.py check-protection --root .
+    - python3 -m venv /tmp/shadow-pkg105-pyarrow-venv
+    - /tmp/shadow-pkg105-pyarrow-venv/bin/pip install --quiet pyarrow
+    # ERSIN5/CodeRabbit R3: hard pyarrow import gate BEFORE the first cargo command.
+    - '"$SHADOW_PYTHON_BIN" -c "import pyarrow; print(pyarrow.__version__)"'
     - cargo check --locked --workspace
     - cargo check --locked --manifest-path rust_controller/Cargo.toml --tests
     - cargo test --locked --manifest-path rust_controller/Cargo.toml --lib
-    - cargo test --locked --manifest-path rust_controller/Cargo.toml --test pkg163_algebra_b_live_wiring --test pkg163_coderabbit_crosscut --test pkg163_cognee_persisted_parity --test pkg163_main_helix_closure --test pkg163_parallax_review_fixes --test pkg163_r2_rust_hardening --test pkg163_rust_controller_review_fixes
+    - cargo test --locked --manifest-path rust_controller/Cargo.toml --test pkg163_algebra_b_live_wiring --test pkg163_coderabbit_crosscut --test pkg163_cognee_persisted_parity --test pkg163_main_helix_closure --test pkg163_parallax_review_fixes --test pkg163_r2_rust_hardening --test pkg163_rust_controller_review_fixes --test pkg105_jetson_38col_arrow_ipc_regression
+    # ERSIN5-CI-REGISTRATION (2026-12-31): explicit mission_filter 38-col Arrow IPC fixture contract
+    # (test_parse_leontief_atlas_priors_arrow_ipc_38_col_real_file); self-skips fail-closed while
+    # data/memory/leontief_atlas_priors.arrow is not committed.
+    - cargo test --locked --manifest-path rust_controller/Cargo.toml --lib test_parse_leontief_atlas_priors_arrow_ipc_38_col_real_file
 
 telemetry-ipc-and-atlas-contracts:
   stage: verify

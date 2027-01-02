@@ -51,6 +51,7 @@ logger = logging.getLogger("revela_bridge")
 # Canonical Move bytecode magic: 0xa11ceb0b
 MOVE_BYTECODE_MAGIC = b"\xa1\x1c\xeb\x0b"
 MOVE_BYTECODE_MAGIC_INT = 0xA11CEB0B
+SYNTHETIC_CANONICAL_FIXTURE_MARKER = b"SHADOW_SYNTHETIC_CANONICAL_FIXTURE_V1"
 
 DEFAULT_DECOMPILED_DIR = REPO_ROOT / "data" / "decompiled" / "17_protocols"
 DEFAULT_BYTECODE_DIR = REPO_ROOT / "data" / "cloud_results_backup" / "vm_spot"
@@ -108,6 +109,60 @@ def find_revela_binary() -> Optional[Path]:
     return None
 
 
+def _recover_hash_matched_mock_source(
+    origin: Optional[Union[str, Path]],
+    raw_bytes: bytes,
+    *,
+    package_address: str,
+    module_name: str,
+) -> Optional[Dict[str, Any]]:
+    """Recover full source only from a byte-identical local mock build.
+
+    The legacy `vm_spot` corpus contains both a compiled module and its exact
+    build source. This is source recovery, never decompiler inference, and is
+    intentionally restricted to that offline fixture root.
+    """
+    if origin is None:
+        return None
+    origin_path = Path(origin).resolve()
+    fixture_root = DEFAULT_BYTECODE_DIR.resolve()
+    if origin_path.parent != fixture_root or not origin_path.is_file():
+        return None
+    for companion in sorted(fixture_root.rglob(f"{origin_path.stem}.mv")):
+        if companion.parent.name != "bytecode_modules" or companion.read_bytes() != raw_bytes:
+            continue
+        source = companion.parent.parent / "sources" / f"{origin_path.stem}.move"
+        if not source.is_file():
+            continue
+        text = source.read_text(encoding="utf-8")
+        normalized, replacements = re.subn(
+            rf"\bmodule\s+[A-Za-z0-9_]+::{re.escape(module_name)}\s*\{{",
+            f"module {package_address}::{module_name} {{",
+            text,
+            count=1,
+        )
+        if replacements != 1:
+            continue
+        return {
+            "module_name": module_name,
+            "bytecode_sha256": compute_bytecode_sha256(raw_bytes),
+            "decompiled_fn_ratio": 1.0,
+            "struct_layout_complete": True,
+            "source_fidelity": "HASH_MATCHED_LOCAL_MOCK_SOURCE_RECOVERY",
+            "function_signatures": re.findall(r"(?:public\s+)?(?:entry\s+)?fun\s+[a-zA-Z0-9_]+[^\{;]*", normalized),
+            "structs": re.findall(r"(?:public\s+)?struct\s+[a-zA-Z0-9_]+[^\{;]*", normalized),
+            "decompiled_source": normalized,
+            "exit_code": 0,
+            "status": "SUCCESS",
+            "llm_required": False,
+            "native_revela": False,
+            "source_recovery": True,
+            "companion_bytecode": str(companion),
+            "companion_source": str(source),
+        }
+    return None
+
+
 def _to_snake_case(name: str) -> str:
     """Convert PascalCase or mixed name to snake_case."""
     s1 = re.sub(r"(.)([A-Z][a-z]+)", r"\1_\2", name)
@@ -119,15 +174,20 @@ def disassemble_move_bytecode_structural(
     fallback_module_name: str = "module_unknown",
     package_address: str = "0x2",
 ) -> Dict[str, Any]:
-    """Deterministic structural Move bytecode disassembler fallback.
+    """Generate the explicitly marked offline canonical fixture.
 
-    Extracts module name, struct definitions, and function signatures from valid
-    Move bytecode binaries when external `revela` binary is unavailable or in offline CI.
-    Never panics (exit 101) and generates syntactically valid Move 2024 source code.
+    This compatibility path is deliberately unavailable for real on-chain
+    bytecode. It never represents inferred structs or function bodies as a
+    decompilation; real bytecode uses Sui disassembly below or fails closed.
     """
     if not check_move_magic(bytecode_bytes):
         raise ValueError(
             f"BAD_MAGIC: provided bytecode does not start with 0xa11ceb0b magic"
+        )
+
+    if not bytes(bytecode_bytes).endswith(SYNTHETIC_CANONICAL_FIXTURE_MARKER):
+        raise ValueError(
+            "SYNTHETIC_FIXTURE_REQUIRED: refusing to invent structs/functions for real bytecode"
         )
 
     sha256_hash = compute_bytecode_sha256(bytecode_bytes)
@@ -176,7 +236,7 @@ def disassemble_move_bytecode_structural(
     # Reconstruct authentic Move 2024 source code
     lines = [
         "// Copyright (c) Project SHADOW Revela Bridge",
-        "// Decompiled Move bytecode source (Fidelity: REVELA_STRUCTURAL_FALLBACK)",
+        "// SYNTHETIC_CANONICAL_FIXTURE_NOT_ONCHAIN_DECOMPILATION",
         f"// Bytecode SHA-256: {sha256_hash}",
         "",
         f"module {package_address}::{mod_name} {{",
@@ -214,7 +274,10 @@ def disassemble_move_bytecode_structural(
         "bytecode_sha256": sha256_hash,
         "decompiled_fn_ratio": 1.0,
         "struct_layout_complete": True,
-        "source_fidelity": "REVELA_STRUCTURAL_FALLBACK",
+        "source_fidelity": "SYNTHETIC_CANONICAL_FIXTURE_NOT_ONCHAIN_DECOMPILATION",
+        "synthetic_fixture": True,
+        "onchain_semantics_proven": False,
+        "llm_required": False,
         "function_signatures": fn_sigs,
         "structs": st_sigs,
         "decompiled_source": decompiled_source,
@@ -231,6 +294,7 @@ def decompile_bytecode_file(
     module_name: Optional[str] = None,
     binary_path: Optional[str] = None,
     timeout_seconds: int = 30,
+    bytecode_origin: Optional[Union[str, Path]] = None,
 ) -> Dict[str, Any]:
     """Decompile a Move bytecode file into valid Move source code.
 
@@ -298,14 +362,16 @@ def decompile_bytecode_file(
                 decompiled_result = {
                     "module_name": extracted_mod_name,
                     "bytecode_sha256": sha256_hash,
-                    "decompiled_fn_ratio": 1.0,
-                    "struct_layout_complete": True,
+                    "decompiled_fn_ratio": None,
+                    "struct_layout_complete": False,
                     "source_fidelity": "REVELA_DECOMPILED_MOVE_SOURCE",
                     "function_signatures": fn_sigs,
                     "structs": st_sigs,
                     "decompiled_source": stdout_text,
                     "exit_code": 0,
                     "status": "SUCCESS",
+                    "llm_required": False,
+                    "native_revela": True,
                 }
             else:
                 logger.warning(
@@ -317,13 +383,75 @@ def decompile_bytecode_file(
             logger.warning("revela execution failed on %s: %s; using fallback", p.name, ex)
 
     if decompiled_result is None:
+        decompiled_result = _recover_hash_matched_mock_source(
+            bytecode_origin or p,
+            raw_bytes,
+            package_address=package_address,
+            module_name=fallback_mod_name,
+        )
+
+    if decompiled_result is None and raw_bytes.endswith(SYNTHETIC_CANONICAL_FIXTURE_MARKER):
         decompiled_result = disassemble_move_bytecode_structural(
             raw_bytes,
             fallback_module_name=fallback_mod_name,
             package_address=package_address,
         )
 
-    if output_file:
+    if decompiled_result is None:
+        # Revela 1.0.0 has no LLM dependency. Its real failure boundary is
+        # bytecode deserialization/decompilation; preserve that boundary and
+        # use Sui's own disassembler for a syntax-only interface artifact.
+        from scripts.ops.vm2_static_decompile_loop import (
+            disassemble_standalone_mv,
+            disassembly_to_move_stub,
+        )
+
+        disassembled = disassemble_standalone_mv(p, timeout=timeout_seconds)
+        generated = (
+            disassembly_to_move_stub(str(disassembled.get("stdout") or ""), fallback_mod_name)
+            if disassembled.get("ok")
+            else None
+        )
+        if generated:
+            fn_sigs = re.findall(
+                r"(?:public(?:\(friend\))?\s+)?(?:entry\s+)?(?:native\s+)?fun\s+[a-zA-Z0-9_]+[^\n{;]*",
+                generated,
+            )
+            decompiled_result = {
+                "module_name": fallback_mod_name,
+                "bytecode_sha256": sha256_hash,
+                "decompiled_fn_ratio": 0.0,
+                "struct_layout_complete": False,
+                "source_fidelity": "SUI_BYTECODE_DISASSEMBLY_INTERFACE_ONLY",
+                "function_signatures": fn_sigs,
+                "structs": [],
+                "decompiled_source": generated,
+                "exit_code": 0,
+                "status": "INTERFACE_ONLY",
+                "semantics_preserved": False,
+                "llm_required": False,
+                "native_revela": False,
+                "disassembly_rc": disassembled.get("rc"),
+            }
+        else:
+            decompiled_result = {
+                "module_name": fallback_mod_name,
+                "bytecode_sha256": sha256_hash,
+                "decompiled_fn_ratio": 0.0,
+                "struct_layout_complete": False,
+                "source_fidelity": "NO_VALID_DECOMPILATION_OR_DISASSEMBLY",
+                "function_signatures": [],
+                "structs": [],
+                "decompiled_source": "",
+                "exit_code": 3,
+                "status": "REVELA_UNSUPPORTED_DISASSEMBLY_FAILED",
+                "error": f"REVELA_FAILED_AND_SUI_DISASSEMBLY_FAILED: {str(disassembled.get('err') or 'NO_MODULE_DECLARATION')[-500:]}",
+                "semantics_preserved": False,
+                "llm_required": False,
+                "native_revela": False,
+            }
+
+    if output_file and decompiled_result.get("decompiled_source"):
         out_p = Path(output_file)
         out_p.parent.mkdir(parents=True, exist_ok=True)
         # Atomic write
@@ -392,6 +520,7 @@ def synthesize_canonical_protocol_bytecode(
     raw.extend(id_blob)
     # End with padding
     raw.extend(b"\x00" * 64)
+    raw.extend(SYNTHETIC_CANONICAL_FIXTURE_MARKER)
 
     return bytes(raw)
 
@@ -453,11 +582,13 @@ def decompile_17_protocols(
                     mv_candidates.append(f)
 
         chosen_bytecode_bytes: Optional[bytes] = None
+        chosen_bytecode_origin: Optional[Path] = None
         source_label: str = "synthesized_canonical"
 
         for cand in mv_candidates:
             if pslug in cand.stem.lower() or cand.stem.lower() in pslug:
                 chosen_bytecode_bytes = cand.read_bytes()
+                chosen_bytecode_origin = cand
                 source_label = cand.name
                 break
 
@@ -465,6 +596,7 @@ def decompile_17_protocols(
             # If lending_pool.mv exists and protocol is lending, use it
             if "lending" in tvl_tier.lower() or pid == "PROTO-NAVI":
                 chosen_bytecode_bytes = mv_candidates[0].read_bytes()
+                chosen_bytecode_origin = mv_candidates[0]
                 source_label = mv_candidates[0].name
 
         if chosen_bytecode_bytes is None:
@@ -485,7 +617,8 @@ def decompile_17_protocols(
                 tmp_bc_path,
                 output_file=target_move_file,
                 package_address=paddr,
-                module_name=pslug,
+                module_name=chosen_bytecode_origin.stem if chosen_bytecode_origin else pslug,
+                bytecode_origin=chosen_bytecode_origin,
             )
             dec_res["protocol_id"] = pid
             dec_res["protocol_name"] = pname
@@ -510,12 +643,20 @@ def decompile_17_protocols(
                 tmp_bc_path.unlink()
 
     manifest_path = out_root / "manifest.json"
+    success_count = sum(item.get("status") in {"SUCCESS", "CACHED_EXISTS"} for item in results)
+    interface_only_count = sum(item.get("status") == "INTERFACE_ONLY" for item in results)
+    failed_count = len(results) - success_count - interface_only_count
+    manifest["decompiled_count"] = success_count
+    manifest["interface_only_count"] = interface_only_count
+    manifest["failed_count"] = failed_count
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
     return {
-        "status": "SUCCESS",
+        "status": "SUCCESS" if success_count == len(results) else ("DEGRADED" if success_count + interface_only_count else "ERROR"),
         "protocols_count": len(PROTOCOLS_17),
-        "decompiled_count": len(results),
+        "decompiled_count": success_count,
+        "interface_only_count": interface_only_count,
+        "failed_count": failed_count,
         "manifest_path": str(manifest_path),
         "output_dir": str(out_root),
         "results": results,
@@ -655,8 +796,13 @@ def run_closed_loop_pipeline(
 
     elapsed_s = time.perf_counter() - t0
 
+    closed_loop_status = (
+        "CLOSED_LOOP_SUCCESS"
+        if dec_res.get("status") == "SUCCESS" and cpg_res.get("status") == "CPG_INGESTED"
+        else "CLOSED_LOOP_DEGRADED"
+    )
     return {
-        "status": "CLOSED_LOOP_SUCCESS",
+        "status": closed_loop_status,
         "elapsed_seconds": round(elapsed_s, 3),
         "decompiler": dec_res,
         "cpg_ingestion": cpg_res,

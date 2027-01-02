@@ -26,3 +26,12 @@ GRAFANA_CLOUD_API_KEY=
 # Azure DevTest Labs target (matches bicep/modules/devtest-lab-sandbox.bicep)
 AZURE_DEVTEST_LAB_RG=shadow2222
 AZURE_DEVTEST_LAB_NAME=shadow-devtest-lab
+
+# --- PKG-173 Movy RPC split (no secrets) ---
+# Public hydration / reads / static-analysis / export / graphs / sui test.
+MOVY_PUBLIC_SUI_RPC_URL=https://fullnode.mainnet.sui.io
+# Local fork execution / replay / patched control. Loopback only; never expose it publicly.
+MOVY_SUI_RPC_URL=http://127.0.0.1:9002
+# Priority per RPC-capable movy invocation: explicit --rpc (or --public-rpc) > environment variable > built-in default.
+# sui trace-tx ignores both RPC values and both pipeline RPC flags: Movy uses its
+# fixed client at https://graphql.mainnet.sui.io/graphql and exposes no trace-tx RPC flag.

@@ -374,5 +374,17 @@ def test_pkg148_single_memory_compat_selects_g2_not_retained_ipc_g1(
         },
     )
     assert failed_recompute is None
+    held, _ = daemon._resolve_pkg148_live_inputs(
+        memory_dir,
+        ipc_dir,
+        expected_generation={
+            "status": "JETSON_GENERATION_WINDOW_HELD",
+            "jetson_generation_window": {
+                "base_snapshot_sha256": g2,
+                "base_checkpoint_seq": 2,
+            },
+        },
+    )
+    assert held == memory_g2
     assert ipc_g1.read_bytes() == stale_g1_bytes
     assert memory_g2.read_bytes() == current_g2_bytes

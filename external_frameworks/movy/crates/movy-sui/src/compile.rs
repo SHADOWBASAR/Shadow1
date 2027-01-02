@@ -521,15 +521,53 @@ impl SuiCompiledPackage {
                 .unique()
                 .join(", ")
         );
+        // Snapshot the root package's own compiled units for the empty-build
+        // diagnostic below. The `!with_unpublished` branch moves
+        // `root_compiled_units` out of the package, so capture what the
+        // diagnostic needs up front.
+        let root_unit_count = artifacts.package.root_compiled_units.len();
+        let root_unit_addresses: Vec<String> = artifacts
+            .package
+            .root_compiled_units
+            .iter()
+            .map(|m| m.unit.address.into_inner().to_string())
+            .unique()
+            .collect();
         let mut modules = if with_unpublished {
+            // Bind the ROOT package's own modules by package identity
+            // (`root_compiled_units`), not by the configured root address.
+            //
+            // ERSIN5-MOVY-RUNTIME-HARDENING: upgraded on-chain packages
+            // (e.g. cetus_clmm on mainnet, and the `hello1_published_at`
+            // fixture) compile their modules at the ORIGINAL published id
+            // from `[addresses]`/Move.lock while `published-at` points at
+            // the CURRENT upgraded package id. The previous filter
+            // (`root_address == m.address || m.address == 0x0`) silently
+            // dropped every root module of such packages, which surfaced as
+            // "Compiling ... yields 0 modules for root <published-at>" (and,
+            // via `main.rs`'s former `.expect`, as an exit-101 panic). Keep
+            // the address predicate so unpublished (0x0) dependencies are
+            // still bundled, and add the root package's units by identity so
+            // the build keeps the modules that actually belong to the
+            // configured root package. The strict empty check below still
+            // refuses genuinely empty production builds.
+            let mut bundled_ids = BTreeSet::new();
             artifacts
                 .package
-                .all_compiled_units()
-                .filter(|m| {
-                    tracing::trace!("Compiled module address: {}", m.address.into_inner());
-                    root_address == m.address.into_inner().into()
-                        || m.address.into_inner() == AccountAddress::ZERO
-                })
+                .root_compiled_units
+                .iter()
+                .map(|m| &m.unit)
+                .chain(
+                    artifacts
+                        .package
+                        .all_compiled_units()
+                        .filter(|m| {
+                            tracing::trace!("Compiled module address: {}", m.address.into_inner());
+                            root_address == m.address.into_inner().into()
+                                || m.address.into_inner() == AccountAddress::ZERO
+                        }),
+                )
+                .filter(|m| bundled_ids.insert(m.module.self_id()))
                 .map(|m| m.module.clone())
                 .collect_vec()
         } else {
@@ -653,9 +691,15 @@ impl SuiCompiledPackage {
 
         if modules.is_empty() && !allow_empty {
             return Err(eyre!(
-                "Compiling {} yields 0 modules for root {}",
+                "Compiling {} yields 0 modules for root {} (the root package contributes {} \
+                 compiled unit(s) at address(es) [{}]); refusing to silently produce an empty \
+                 production package: either the root package has no non-test modules in this \
+                 build mode, or its modules are bound to a different address than the \
+                 configured root (published-at) address",
                 folder.display(),
-                root_address
+                root_address,
+                root_unit_count,
+                root_unit_addresses.join(", ")
             )
             .into());
         }

@@ -1,0 +1,141 @@
+{
+  "schema": "shadow.w11-cognitive-r2-integration.v1",
+  "task_id": "REVIEW-W11-COGNITIVE-R2-INTEGRATION",
+  "created_utc": "2027-01-01T23:58:51Z",
+  "worktree": "C:/Users/User/Desktop/Shadow1-g0-freeze-20261230",
+  "base_head": "ec895c503c6b2359ef6dcc615be89b2854fa92ad",
+  "status": "INTEGRATED_FOCUSED_NATIVE_PASS_PRODUCTION_NOT_APPLIED",
+  "source_reports": {
+    "w11": {
+      "path": "docs/reports/2027-01-01-w11-depth-writer-r1.json",
+      "sha256": "020fb17b9561193033e03b687653589123233d4c6f644c7cfff80250820de4e5"
+    },
+    "cognitive": {
+      "path": "docs/reports/2027-01-01-cognitive-ipc-effect-r1.json",
+      "sha256": "1908637b94d5d9fa8751c4e731bb86856557873b7df4e34249cf49470f5723f7"
+    },
+    "cognitive_r2_rollback": {
+      "path": "docs/reports/2027-01-02-cognitive-r2-rollback-fix.json",
+      "sha256": "a7d85392a0d67a39b7a88540e56c405b461dabe3ab59ce94cb13eaedbe557807"
+    }
+  },
+  "integration_notes": [
+    "Only the W11 and Cognitive follow-up scopes were ported; unrelated dirty files in Shadow1-openclaw-wt were not staged or copied.",
+    "The integration bridge initially lacked COGNITIVE_OVERLAY_FIELDS; the additive shared constant was ported before the successful Cognitive run.",
+    "Existing integration-only reader/control/leontief code was preserved; no wholesale copy of divergent bridge or leontief files was made."
+  ],
+  "artifact_sha256": {
+    "edge_memory/ladybug_graph_engine.py": "6f1b6909ecad7869e8a7def41e0da978c5c277f7d65ef3918e5c26f231fc3991",
+    "scripts/ops/w11_depth_store.py": "ef1030fe94c1ef3f0f1aa212df0eafd18f57294277b2f9b3fb9482f222167ec5",
+    "scripts/ops/cognitive_ipc_control_exporter.py": "7318f82c7b1ab3d935dac02aa66f15a028bf9e1db97e9fba4a5af955e211f188",
+    "scripts/ops/shadow_control_channel_bridge.py": "48a1d7ae5360603b2c1634c1d21d55540ca268f8f917e4234b88e848a5d14e02",
+    "src/sui_audit_workflow/scheduler.py": "ae6d8bdc02bf5b537bc445375cba0c4b543a75021f1e093cdff58d40c5bd0384",
+    "tests/test_w11_depth_store.py": "f491f52b8ba48735c235069ecb1fa0c1bf2f2ae301dd38cd5b14685306a406f1",
+    "tests/test_cognitive_ipc_effect_r1.py": "a6f050f0376b46559cede63515a023ce4f3b98e08f7081565071fac9db0fc074"
+  },
+  "local_verification": {
+    "w11_focused": {
+      "command": "pytest tests/test_w11_depth_store.py -q",
+      "passed": 7,
+      "failed": 0,
+      "exit_code": 0
+    },
+    "cognitive_focused": {
+      "command": "pytest tests/test_cognitive_ipc_effect_r1.py -q",
+      "passed": 12,
+      "failed": 0,
+      "exit_code": 0,
+      "includes": "three lock-domain/stale-base/two-writer rollback regressions"
+    },
+    "combined": {
+      "command": "pytest tests/test_pkg160_ladybug_graph_depth.py tests/test_c06_cognitive_end_to_end.py tests/test_cognitive_ipc_effect_r1.py tests/test_w11_depth_store.py -q",
+      "passed": 50,
+      "failed": 4,
+      "exit_code": 1,
+      "failures": [
+        {
+          "test": "test_bridge_movy_repo_info_subprocess_writer_reader",
+          "cause": "Windows WinError 206 path length"
+        },
+        {
+          "test": "test_bridge_cognitive_stores_real_excerpts_and_missing",
+          "cause": "Windows WinError 206 path length"
+        },
+        {
+          "test": "test_c06_d_real_backend_persistence_reload_and_restart_selection_shift",
+          "cause": "local z3.exe not found"
+        },
+        {
+          "test": "test_c06_d_calibration_harness_vs_patched_negative_control_and_production_separation",
+          "cause": "local z3.exe not found"
+        }
+      ]
+    },
+    "py_compile": "exit 0",
+    "git_diff_check": "exit 0"
+  },
+  "native_verification": {
+    "overlay_archive_sha256": "e8723612bbf681bd513be0a79a6d550c7110f9f1bde2a14c6bb1a947eada4822",
+    "staging_root": "/srv/shadow/staging/w11-cognitive-r2-20270102T0058Z",
+    "base_repo_commit": "300fed496c770d0d218df5afe4a0f7a61c757ff7",
+    "production_repo_mutation": false,
+    "VM1": {
+      "host": "20.7.147.218",
+      "focused_passed": 19,
+      "focused_failed": 0,
+      "focused_exit_code": 0,
+      "combined_passed": 52,
+      "combined_failed": 2,
+      "combined_exit_code": 1
+    },
+    "VM2": {
+      "host": "20.84.49.17",
+      "focused_passed": 19,
+      "focused_failed": 0,
+      "focused_exit_code": 0,
+      "combined_passed": 52,
+      "combined_failed": 2,
+      "combined_exit_code": 1
+    },
+    "combined_preexisting_failures": [
+      "test_bridge_cognitive_stores_real_excerpts_and_missing: expected dual_graph_nodes=MISSING, observed SOURCED",
+      "test_fs1_to_fs4_remediated_execution_graph_persist_and_cost: graph_context_count=0, expected >=1"
+    ],
+    "preexisting_classification": "Same two failures were already confirmed by the prior native A/B baseline; no W11/Cognitive assertion is among them.",
+    "focused_command": "pytest tests/test_w11_depth_store.py tests/test_cognitive_ipc_effect_r1.py -q",
+    "combined_command": "pytest tests/test_pkg160_ladybug_graph_depth.py tests/test_c06_cognitive_end_to_end.py tests/test_cognitive_ipc_effect_r1.py tests/test_w11_depth_store.py -q"
+  },
+  "independent_review": {
+    "run_id": "e2c05389-44a5-4c1d-abe8-10345666d27f",
+    "status": "NO_GO",
+    "scope": "nonproductive commit/push and production apply",
+    "blocker": "Effect snapshot is taken before both writer locks and publication/effect rollback currently runs after those locks are released; a stale-base failure can delete another writer's effect.",
+    "required_regressions": [
+      "final-effect failure restores while both locks are still held",
+      "stale-base or lock failure leaves a pre-existing foreign effect unchanged",
+      "two-writer interleaving A success then B stale-base never deletes or overwrites A's effect"
+    ],
+    "followup_run_id": "d2e02918-a548-4043-9c39-f3d1461b8545",
+    "followup_status": "FIXED_LOCAL_AND_NATIVE_FOCUSED_PASS_PENDING_R3_REVIEW",
+    "followup_evidence": "Local 12/12 Cognitive and both VMs 19/19 focused; combined local 50/4 host failures and both VMs 52/2 pre-existing failures.",
+    "r3_run_id": "bd79972a-179d-469d-9703-dbad872a2da1",
+    "r3_status": "GO_NONPRODUCTIVE_COMMIT_PUSH",
+    "r3_scope": "Exactly nine scoped tracked files plus the two new R2 reports; no production apply, deploy, restart or evidence promotion."
+  },
+  "production": {
+    "commit": "300fed496c770d0d218df5afe4a0f7a61c757ff7",
+    "apply": false,
+    "deploy": false,
+    "service_restart": false,
+    "w11_status": "MISSING",
+    "vm2_productive_control_bus": "UNCHANGED"
+  },
+  "evidence": {
+    "grade": "E1",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "bounty_claim": false
+  },
+  "next": "Commit and push only the eleven R3-approved files to origin, gitlab and azure; keep production at 300fed49 until a separate production GO."
+}

@@ -1,4 +1,212 @@
 {
+  "ssot_prod_812306a3_2027_01_02": {
+    "task_id": "SSOT-PROD-812306A3",
+    "status": "PRODUCTION_READBACK_RECORDED_TRANSPORT_DEFERRED_ACCEPTANCE_AND_CI_OPEN",
+    "recorded_at_utc": "2027-01-02T01:38:38Z",
+    "agent": "shadow-indexer",
+    "requester_session": "agent:shadow-coordinator:main",
+    "report": "docs/reports/2027-01-02-production-readback-812306a3.json",
+    "provenance": "Verified production facts supplied by the coordinator in task SSOT-PROD-812306A3; this subtask performed only local additive documentation and JSON/diff validation, not an independent SSH readback or any VM mutation.",
+    "production_repo": {
+      "path": "/srv/shadow/prod/repo",
+      "vm1_head": "812306a3bb0bfdbbdf8ab53a1024a8a414449646",
+      "vm2_head": "812306a3bb0bfdbbdf8ab53a1024a8a414449646"
+    },
+    "backups": {
+      "rollback_head_both": "94d1c7290d4613b1c99a435ec8e8e4e4f214aa1b",
+      "full_venv_tarball_both": "596MB full venv tarball",
+      "vm1_path": "/srv/shadow/prod/backups/pre-deploy-20270102T012736Z",
+      "vm2_path": "/srv/shadow/prod/backups/pre-deploy-20270102T012314Z"
+    },
+    "native_cross_node_review_tests": {
+      "path": "tests/test_ersin5_cross_node_review_fixes.py",
+      "vm1": {"passed": 45, "total": 45, "exit_code": 0},
+      "vm2": {"passed": 45, "total": 45, "exit_code": 0},
+      "execution_location": "directly on both production checkouts"
+    },
+    "w11": {
+      "live_on_both": true,
+      "rows_each": 29,
+      "generation": "w11-move-ast-v1:eab394a0346ca6063cb53dcfd086e6271d86b87d3b334c3ece588619d03f104e",
+      "package": "a37cafbf7ead8e4f39c06caf478387fa655cec04e26aa5efe44e9d7955f2530d",
+      "checkpoint": 341905794,
+      "readback": "full read-only row and digest readback on both nodes"
+    },
+    "cognitive_control_sync": {
+      "content_sha256_both": "d2d20e883e55952dea9ef3fe4dbbeebf24e63b197c7296f11789d03a2087ef11",
+      "native_updated_at_ms": 1798851025449,
+      "vm1_bus_control_rows": 4,
+      "vm2_bus_control_rows": 1,
+      "cognitive_receipt_rows_each": 1
+    },
+    "evidence_transport_after_fix": {
+      "classification": "CONTROLLED_DEFERRAL_NOT_TRANSPORT_OK",
+      "result_both": "success",
+      "active_state_both": "inactive",
+      "vm1_reason": "OBSERVATION_EXPORT_DEFERRED_GENERATION_WINDOW",
+      "vm2_reason": "ASSIGNMENT_EXPORT_DEFERRED_GENERATION_WINDOW",
+      "delivery_count_both": 0,
+      "transport_ok": false,
+      "last_success_receipt_overwritten": false
+    },
+    "vm1_measured_sync": {"result": "success", "active_state": "inactive"},
+    "core_services": {
+      "vm1_active": ["Rust", "Movy-Orchestrator", "Fork", "Leontief"],
+      "vm2_active": ["PARALLAX :9002", "PARALLAX :9005", "PARALLAX :9006", "Leontief"]
+    },
+    "ci": {
+      "gitlab_github": "infrastructure/quota problems; no green commit-equal gate",
+      "ado_120": {"status": "failed", "scope": "PR merge", "readable_logs_available": false},
+      "sonar": "no fresh commit-equal final analysis"
+    },
+    "open_points": [
+      "real exact Jetson blend before normal evidence transfer",
+      "MoveScanner V7 and Revela enums",
+      "Hermes VAA",
+      "independent E2/E3 witnesses and patched control",
+      "logical clones only later"
+    ],
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "bounty_full_system_or_clone_approval": false,
+    "history_and_routing": "All pre-existing schema fields, historical pins, manifests, active routing values and acceptance gates are preserved; this is an additive dated receipt, not a release promotion.",
+    "previous_state_pointer": "docs/progress.json#/ssot_apply_native_r1_2027_01_01",
+    "coordination_semantics": "Dated production readback receipt plus an additive current_execution pointer; all pre-existing current_execution routing and acceptance fields are unchanged."
+  },
+  "ssot_apply_native_r1_2027_01_01": {
+    "task_id": "SSOT-APPLY-NATIVE-R1",
+    "status": "APPLY_NATIVE_READBACK_RECORDED_ACCEPTANCE_GATES_OPEN",
+    "recorded_at_utc": "2027-01-01T21:44:06Z",
+    "agent": "shadow-indexer",
+    "requester_session": "agent:shadow-coordinator:main",
+    "report": "docs/reports/2027-01-01-apply-native-readback-r1.json",
+    "provenance": "Verified production readback facts supplied by the coordinator in task SSOT-APPLY-NATIVE-R1; this subtask performed only local additive SSOT documentation and validation, not an independent SSH readback or VM mutation.",
+    "canonical_production_root": "/srv/shadow/prod",
+    "production_repo": {
+      "path": "/srv/shadow/prod/repo",
+      "role": "source subdirectory only; /srv/shadow/prod is the canonical root, not the repository itself",
+      "vm1_head": "300fed496c770d0d218df5afe4a0f7a61c757ff7",
+      "vm2_head": "300fed496c770d0d218df5afe4a0f7a61c757ff7"
+    },
+    "vm1": {
+      "name": "shadow-vm1",
+      "apply": {
+        "exit_code": 0,
+        "backup_path": "/srv/shadow/prod/backups/pre-deploy-20270101T212837Z"
+      },
+      "measured_sync": {
+        "receipt": "5300c4c3ef2191fd23e649efe05c6db325f9ed35b777932e70bf2d7eb6ea4526",
+        "status": "SUCCESS",
+        "generated_at_utc": "2027-01-01T21:36:02Z",
+        "timer": {
+          "active_state": "active"
+        },
+        "service": {
+          "type": "oneshot",
+          "active_state": "inactive",
+          "result": "success"
+        }
+      },
+      "latest_native_generation": {
+        "generation": "190868d045218ab7ab511edabb9057ab1f64ea6b925fb81bad7b2386f04c2048",
+        "status": "SUCCESS",
+        "assignments": 12,
+        "verified_receipts": 2
+      }
+    },
+    "vm2": {
+      "name": "shadow-vm2",
+      "apply": {
+        "exit_code": 0,
+        "backup_path": "/srv/shadow/prod/backups/pre-deploy-20270101T212905Z"
+      },
+      "latest_native_generation": {
+        "generation": "3be188af06844632e5171140a78f13a458d2f13e0c8352aa6b6eba5a8876fbed",
+        "status": "SUCCESS",
+        "assignments": 12,
+        "verified_receipts": 2
+      }
+    },
+    "neo4j": {
+      "apply_performed": false,
+      "status": "NO_APPLY"
+    },
+    "open_limitations": [
+      "W11/depth limitations remain open",
+      "framework limitations remain open"
+    ],
+    "e2_uq32_blocker": {
+      "task_id": "LIVE-E2-UQ32-PARALLAX-R1",
+      "status": "BLOCKED_FAIL_CLOSED",
+      "classification": "OPEN_E2_BLOCKER_NOT_A_FINDING_OR_SUCCESS",
+      "report": "docs/reports/2027-01-01-live-e2-uq32-parallax-r1.json",
+      "report_sha256": "a2ce0ded688db6c7e696bbcec22b13710fbe1a292fed59013d85ca1ee47e3802",
+      "report_raw_sha256_verified_in_freeze_worktree": true,
+      "candidate": {
+        "queue_id": 15,
+        "queue_status": "FALSIFIED"
+      },
+      "patched_control": {
+        "attested_patched_pkg_id": "0xed59b371104c77384e6dd97db0aeabe7e0c6e7987f0f230a003ea07d489fd517",
+        "endpoint": "127.0.0.1:9006",
+        "grpc_code": "NotFound",
+        "grpcurl_exit_code": 69,
+        "checkpoint_match": false,
+        "compiled_patch": null,
+        "e2_gate_eligible": false
+      },
+      "new_ptb_constructed": false,
+      "new_financial_effect_established": false,
+      "financial_effect": "NOT_MEASURED",
+      "E2": 0,
+      "E3": 0,
+      "full_loop_accepted": false
+    },
+    "ado_112": {
+      "status": "FAILED",
+      "authorized_log_details_available": false,
+      "note": "No authorized log details were supplied; no root-cause or code-defect claim is made."
+    },
+    "gitlab_quota_failures": {
+      "code_evidence": false,
+      "note": "GitLab quota failures are not code evidence."
+    },
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "history_and_routing": "All pre-existing schema fields, history, active routing values and acceptance gates are preserved; this is an additive dated receipt, not a release promotion.",
+    "coordination_semantics": "Dated readback receipt plus an additive current_execution pointer; all pre-existing current_execution routing and acceptance fields are unchanged."
+  },
+  "ersin5_resume_2026_12_31": {
+    "task_id": "ERSIN5-RESUME-20261231",
+    "status": "IN_PROGRESS_FINAL_PR7_READBACK_AND_ADO",
+    "updated_at_utc": "2027-01-01T04:52:33Z",
+    "report": "docs/reports/2026-12-31-ersin5-resume-and-next-plan.json",
+    "integration_branch": "feat/g0-unified-freeze",
+    "integration_head": "63e551cbfd7657884324be8671502eb5b15db5c4",
+    "replay_status": "PASSED_R5_9_OF_9_REPLAY_TEST_EXIT_0_COMMIT_3E54B9E0",
+    "replay_details": {
+      "vm1_pid_bash": 1482555,
+      "log": "/srv/shadow/staging/replay-failclosed-20261231T2150Z/test_run_pkg176_r3.log",
+      "started_utc_approx": "2026-12-31T22:01:15Z",
+      "observed_utc": "2026-12-31T22:35:53Z",
+      "state": "compiling sui fork deps (CARGO_INCREMENTAL=0, RUSTFLAGS=-Cdebuginfo=0, -j2, flock /srv/shadow/staging/.ersin5-cargo.lock), no errors so far",
+      "old_processes_ended": "PIDs 147385 and 251564/251566 ended before r3 took the lock",
+      "exit_marker": "REPLAY_TEST_EXIT=<rc> appended by remote wrapper on completion",
+      "watcher": "read-only SSH watcher re-armed 2026-12-31T22:40Z after Gateway restart killed the previous local watcher; remote r3 unaffected"
+    },
+    "rust_g0_reconfirmed": "g0_interface_contracts 11/11, RUST_G0_TEST_EXIT=0 on VM1 staging 2026-12-31T21:48Z",
+    "coderabbit_status": "final full-chain review deferred until after replay commit; previous review process killed by Gateway restart, re-run planned post-commit",
+    "sonarcloud_status": "Consolidated R3 chain 6efa0b5c0ae808b278bd7eed6e7dfe1cc25926af is committed with all previous security fixes and the validator/V7/Static/SMT/Control/Cross-Node hardening. Regression 404 passed/17 skipped/37 subtests on Python 3.12 and 240 passed/1 skipped/37 subtests on Python 3.13; secret scan clean. Fresh automatic PR7 analysis and ADO are pending; no green gate claimed yet",
+    "ci_sonar_fix": "feat/g0-unified-freeze added to .github/workflows/ci.yml push and Sonar branch guards plus the matching contract; 25 passed, YAML_OK, targeted secret scan clean",
+    "ci_followup": "Replay 3e54b9e0 and consolidated R3 chain 6efa0b5c are committed; the next push and commit-bound CI/Sonar readback are pending. ADO53 green applies only to the previous PR merge",
+    "ado47_followup": "ADO47 completed failed on exact 16179e48: 1275 passed/20 skipped/5 deselected/7 failed. Root cause of five Prometheus failures was missing checkout:self in the Python stage (stale agent tree); pipeline checkout and contract assertion added. SQL underscore literal and cygpath POSIX portability corrected. Full affected regression 77 passed/12 skipped/exit 0; fix 6a4b6658 pushed to all remotes and ADO48 queued",
+    "production_cutover": false,
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  },
   "pkg165_t8_ssot_2026_12_30": {
     "task_id": "PKG165-T8-DOCS-SSOT-INDEX",
     "executed_at_utc": "2026-12-30T11:32:57+00:00",
@@ -1679,6 +1887,39 @@
     }
   ],
   "current_execution": {
+    "ssot_prod_812306a3_2027_01_02": {
+      "status": "PRODUCTION_READBACK_RECORDED_TRANSPORT_DEFERRED_ACCEPTANCE_AND_CI_OPEN",
+      "readback_pointer": "docs/coordination.json#/ssot_prod_812306a3_2027_01_02",
+      "progress_pointer": "docs/progress.json#/ssot_prod_812306a3_2027_01_02",
+      "report": "docs/reports/2027-01-02-production-readback-812306a3.json",
+      "production_repo_head_vm1": "812306a3bb0bfdbbdf8ab53a1024a8a414449646",
+      "production_repo_head_vm2": "812306a3bb0bfdbbdf8ab53a1024a8a414449646",
+      "canonical_production_root": "/srv/shadow/prod",
+      "production_repo_source_subdirectory": "/srv/shadow/prod/repo",
+      "w11_live_both_rows_each": 29,
+      "evidence_transport": "CONTROLLED_DEFERRAL_NOT_TRANSPORT_OK",
+      "delivery_count_both": 0,
+      "E2": 0,
+      "E3": 0,
+      "full_loop_accepted": false,
+      "e2_gate_eligible": false
+    },
+    "ssot_apply_native_r1_2027_01_01": {
+      "status": "APPLY_NATIVE_READBACK_RECORDED_ACCEPTANCE_GATES_OPEN",
+      "readback_pointer": "docs/coordination.json#/ssot_apply_native_r1_2027_01_01",
+      "progress_pointer": "docs/progress.json#/ssot_apply_native_r1_2027_01_01",
+      "report": "docs/reports/2027-01-01-apply-native-readback-r1.json",
+      "production_repo_head_vm1": "300fed496c770d0d218df5afe4a0f7a61c757ff7",
+      "production_repo_head_vm2": "300fed496c770d0d218df5afe4a0f7a61c757ff7",
+      "canonical_production_root": "/srv/shadow/prod",
+      "production_repo_source_subdirectory": "/srv/shadow/prod/repo",
+      "E2": 0,
+      "E3": 0,
+      "full_loop_accepted": false,
+      "e2_uq32_status": "BLOCKED_FAIL_CLOSED",
+      "e2_gate_eligible": false,
+      "e2_uq32_blocker_pointer": "docs/coordination.json#/ssot_apply_native_r1_2027_01_01/e2_uq32_blocker"
+    },
     "pkg162_core_fields_superseded_by_pkg165_t8_2026_12_30": {
       "note": "verbatim core field values of the PKG-162 dispatch envelope before the PKG-165 T8 reanchor on 2026-12-30; preserved for lossless history; dated sub-blocks (v13/pkg verifications, pkg_queue historical receipts) remain unchanged in current_execution",
       "id": "PKG-162",
@@ -3020,13 +3261,13 @@
       "triplet_correction_ack": "A-20261118-1851-01 (§31.15.8 K1–K4 / F01–F14 mapping)"
     }
   },
-  "active_pkg": "PKG-165",
+  "active_pkg": "PKG-174",
   "completed_through_pkg": "PKG-158",
-  "git_head": "56d5a0b3",
-  "git_head_full": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
-  "source_revision": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+  "git_head": "0622ae90",
+  "git_head_full": "0622ae90493d29e77ac46e36d9c897db163707ab",
+  "source_revision": "0622ae90493d29e77ac46e36d9c897db163707ab",
   "version": "v30.1",
-  "active_work_order": "PKG162-ERSIN5-SSOT-SYNC",
+  "active_work_order": "ERSIN5-RESUME-20261231",
   "pkg157_topology_and_openclaw_sync_2026_12_27": {
     "updated_at": "2026-12-27T01:40:00Z",
     "single_writer_boundary": {

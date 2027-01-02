@@ -2878,6 +2878,22 @@ def sync_all_stores(
         patterns=patterns_75,
         materialize_economic_flows=True,
     )
+    # The canonical CPG reader watches ladybug_cpg_v27.lbug, not the sibling
+    # depth store.  Activate the cognitive Writer->Reader->Effect chain here
+    # in the same subprocess-isolated/fair-lock path; Neo4j is untouched.
+    report["ladybug_cognitive_bridges"] = ingest_cognitive_bridges_into_ladybug(
+        memory_dir=memory_dir,
+        max_rows=10000,
+        scope="sync_all_stores",
+        target_store="cpg",
+        knowledge={
+            "domain_patterns": patterns_101,
+            "propertyspec_templates": templates_20,
+            "calibration_pairs": calibrations_16,
+            "multi_defect_combos": combos_485,
+            "dual_graph_nodes": dg_nodes_174,
+        },
+    )
     if parity_enabled:
         report["arcadedb"] = sync_arcadedb_store(
             memory_dir=memory_dir,
@@ -4984,6 +5000,18 @@ _LBUG_CPG_LABELS: Tuple[str, ...] = (
     "ExecutionRunNode",
     "DefectClass30",
     "AstNode",
+    "CfgBlock",
+    "TaintFlow",
+    "DomainPatternNode",
+    "DualGraphNode",
+    "PropertySpecTemplateNode",
+    "CalibrationPairNode",
+    "MultiDefectComboNode",
+    "CogneeFeedbackNode",
+    "SophiaEpisode",
+    "VerifiedBounty",
+    "VerificationNode",
+    "StoreProvenanceNode",
 )
 
 _LBUG_CPG_RO_PROBE_SCRIPT = '''
@@ -5005,6 +5033,7 @@ conn = mod.Connection(db)
 labels = {}
 edges_total = None
 economic_edges = {}
+cognitive_edges = {}
 try:
     for lbl in sys.argv[2].split(","):
         if not lbl:
@@ -5025,10 +5054,16 @@ try:
                 economic_edges[rel_type] = int(next(iter(res))[0])
         except Exception:
             economic_edges[rel_type] = None
+    for rel_type in ("PATTERN_MATCHES_CPG", "AST_CHILD", "CFG_NEXT", "DATA_DEP", "TAINT_SOURCE_OF", "TAINT_SINKS_INTO"):
+        try:
+            with conn.execute("MATCH ()-[r:" + rel_type + "]->() RETURN count(r)") as res:
+                cognitive_edges[rel_type] = int(next(iter(res))[0])
+        except Exception:
+            cognitive_edges[rel_type] = None
 finally:
     conn.close()
     db.close()
-print(json.dumps({"status": "OK", "labels": labels, "edges_total": edges_total, "economic_edges": economic_edges}))
+print(json.dumps({"status": "OK", "labels": labels, "edges_total": edges_total, "economic_edges": economic_edges, "cognitive_edges": cognitive_edges}))
 '''
 
 
@@ -5181,6 +5216,7 @@ def probe_ladybug_cpg_store_readonly(memory_dir: Path | str) -> Dict[str, Any]:
             "ladybug_edges_total": payload.get("edges_total"),
             "producer_to_propagator_edges": (payload.get("economic_edges") or {}).get("PRODUCER_TO_PROPAGATOR"),
             "propagator_to_monetizer_edges": (payload.get("economic_edges") or {}).get("PROPAGATOR_TO_MONETIZER"),
+            "cognitive_edges": payload.get("cognitive_edges") or {},
         },
     }
 
@@ -5654,7 +5690,7 @@ from edge_memory.ladybug_graph_engine import (
     read_ladybug_writer_state,
 )
 
-def _locked_write(db_path, lock_root, write_fn):
+def _locked_write(db_path, lock_root, write_fn, readback=False, readback_validator=None):
     try:
         cm = ladybug_fair_writer_lock(pathlib.Path(lock_root))
     except LadybugWriterLockError as exc:
@@ -5670,6 +5706,18 @@ def _locked_write(db_path, lock_root, write_fn):
         lease.record_commit(op)
         state = read_ladybug_writer_state(pathlib.Path(lock_root))
         res["committed_generation"] = state["committed_generation"]
+        if readback:
+            reader = LadybugGraphEngine(str(db_path), read_only=True, max_num_threads=1)
+            try:
+                reader_state = reader.read_cpg_depth_state()
+                res["reader"] = {"read_only": True, **reader_state}
+                if readback_validator is not None:
+                    validation = readback_validator(reader, res)
+                    res["readback_validation"] = validation
+                    if not validation.get("ok"):
+                        return {"ok": False, "status": "READBACK_MISMATCH", **res}
+            finally:
+                reader.close()
         return {"ok": True, **res}
 
 if op == "movy_repo_info":
@@ -5704,112 +5752,485 @@ if op == "movy_repo_info":
 
 if op == "cognitive_bridges":
     import importlib.util as _ilu
+    import re
     if not any(_ilu.find_spec(c) for c in ("ladybug", "real_ladybug")):
         print(json.dumps({"ok": False, "status": "UNAVAILABLE", "reason": "ladybug (0.24.0+) not installed"}))
         raise SystemExit(0)
     memory_dir = pathlib.Path(str(payload.get("memory_dir") or ""))
-    max_rows = int(payload.get("max_rows") or 25)
+    max_rows = max(1, int(payload.get("max_rows") or 25))
+    target_store = str(payload.get("target_store") or "depth")
+    if target_store not in {"depth", "cpg"}:
+        print(json.dumps({"ok": False, "status": "INVALID_TARGET_STORE", "target_store": target_store}))
+        raise SystemExit(0)
+    allow_cpg = target_store == "cpg"
     store_status = {}
-    generation_parts = []
+    source_manifest = {}
 
-    sophia_rows = []
+    def _sha(value):
+        return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+
+    def _status(key, path, rows, status=None):
+        store_status[key] = status or ("SOURCED" if rows else "EMPTY")
+        source_manifest[key] = {
+            "path": str(path), "rows_selected": len(rows), "selection_sha256": _sha(rows),
+        }
+
+    def _merge(target, rows, id_field):
+        index = {str(row.get(id_field) or ""): pos for pos, row in enumerate(target)}
+        for raw in rows:
+            row = dict(raw)
+            row_id = str(row.get(id_field) or "").strip()
+            if not row_id:
+                continue
+            row[id_field] = row_id
+            if row_id not in index:
+                index[row_id] = len(target)
+                target.append(row)
+                continue
+            pos = index[row_id]
+            merged = dict(target[pos])
+            for field, value in row.items():
+                if field == "_source_records":
+                    continue
+                if value not in (None, "", [], {}):
+                    merged[field] = value
+            records = list(merged.get("_source_records") or [])
+            records.extend(row.get("_source_records") or [])
+            if records:
+                merged["_source_records"] = records
+            old_path = str(merged.get("source_path") or "")
+            new_path = str(row.get("source_path") or "")
+            if new_path and new_path not in old_path:
+                merged["source_path"] = ";".join(p for p in (old_path, new_path) if p)
+            target[pos] = merged
+
+    def _collection(value):
+        if isinstance(value, list):
+            return [item for item in value if isinstance(item, dict)]
+        if isinstance(value, dict):
+            return [dict(item) for item in value.values() if isinstance(item, dict)]
+        return []
+
+    def _dual_row(node, source_path, plane=""):
+        nested = node.get("properties") if isinstance(node.get("properties"), dict) else {}
+        combined = {**nested, **node}
+        node_id = str(combined.get("node_id") or combined.get("id") or "").strip()
+        canonical = json.dumps(node, sort_keys=True, default=str)
+        return {
+            "node_id": node_id,
+            "graph_plane": str(combined.get("graph_plane") or plane),
+            "map_layer": str(combined.get("map_layer") or ""),
+            "node_label": str(combined.get("node_label") or combined.get("kind") or ""),
+            "protocol_name": str(combined.get("protocol_name") or combined.get("protocol") or ""),
+            "package_version": str(combined.get("package_version") or ""),
+            "channel": str(combined.get("channel") or ""),
+            "title": str(combined.get("title") or combined.get("label") or ""),
+            "properties_json": str(combined.get("properties_json") or canonical),
+            "content_sha256": str(combined.get("content_sha256") or hashlib.sha256(canonical.encode("utf-8")).hexdigest()),
+            "source_path": source_path,
+            "_source_records": [node],
+        }
+
+    sophia_rows, domain_rows, property_rows = [], [], []
+    calibration_rows, combo_rows, sqlite_dual_rows = [], [], []
     sophia_path = memory_dir / "asi_arch_memory.db"
     if sophia_path.is_file():
         con = sqlite3.connect("file:" + str(sophia_path) + "?mode=ro", uri=True)
         try:
             con.execute("PRAGMA query_only=ON;")
-            cols = {r[1] for r in con.execute("PRAGMA table_info(sophia_episodes)")}
-            if "episode_id" in cols:
-                select = ", ".join(c for c in (
+            projections = (
+                ("sophia_episodes", "sophia_episodes", "episode_id", (
                     "episode_id", "topology_hash", "invariant_id", "target_descriptor",
-                    "verdict", "confidence", "hit_count", "created_at", "notes", "negative_cache",
-                ) if c in cols)
-                for row in con.execute("SELECT " + select + " FROM sophia_episodes ORDER BY episode_id LIMIT ?", (max_rows,)):
-                    record = dict(zip(select.split(", "), ("" if v is None else v for v in row)))
-                    record["confidence"] = float(record.get("confidence") or 0.0)
-                    record["hit_count"] = int(record.get("hit_count") or 0)
-                    record["negative_cache"] = bool(record.get("negative_cache"))
-                    sophia_rows.append(record)
-                store_status["sophia_episodes"] = "SOURCED"
-                generation_parts.append("sophia:" + str(len(sophia_rows)))
-            else:
-                store_status["sophia_episodes"] = "MISSING_TABLE"
+                    "verdict", "confidence", "tokens_saved_estimate", "hit_count",
+                    "created_at", "notes", "cot_trajectory", "negative_cache",
+                ), sophia_rows),
+                ("domain_patterns", "domain_patterns", "pattern_id", (
+                    "pattern_id", "pattern_code", "category", "title", "entry_protocol",
+                    "module_name", "function_name", "triplet_channel", "move_defect_class",
+                    "severity", "formal_invariant", "target_cpg_id", "is_stale",
+                ), domain_rows),
+                ("propertyspec_templates", "propertyspec_templates", "template_id", (
+                    "template_id", "property_id", "template_name", "touch_channel",
+                    "move_defect_class", "transition_scope", "canonical_target_fn", "compiler_status",
+                ), property_rows),
+                ("calibration_pairs", "calibration_pairs", "calibration_id", (
+                    "calibration_id", "protocol_name", "pattern_code", "template_id", "title",
+                    "vuln_package_digest", "patched_package_digest", "historical_loss_usd",
+                    "patched_false_positive_count", "phase6_gate_passed",
+                ), calibration_rows),
+                ("multi_defect_combinations", "multi_defect_combos", "combo_id", (
+                    "combo_id", "tier", "class_1_producer", "class_2_propagator",
+                    "class_3_monetizer", "triplet_signature", "shared_channel",
+                    "target_protocols", "combination_title", "linked_pattern_code",
+                    "linked_template_id", "bounty_quality_score", "ucb1_bandit_score",
+                ), combo_rows),
+                ("graph_nodes", "dual_graph_nodes", "node_id", (
+                    "node_id", "graph_plane", "map_layer", "node_label", "protocol_name",
+                    "package_version", "channel", "title", "properties_json", "content_sha256",
+                ), sqlite_dual_rows),
+            )
+            for table, status_key, id_column, wanted, target in projections:
+                available = {r[1] for r in con.execute("PRAGMA table_info(" + table + ")")}
+                if id_column not in available:
+                    _status(status_key, str(sophia_path) + "::" + table, [], "MISSING_TABLE")
+                    continue
+                selected = [c for c in wanted if c in available]
+                sql = "SELECT " + ", ".join(selected) + " FROM " + table + " ORDER BY " + id_column + " LIMIT ?"
+                for row in con.execute(sql, (max_rows,)):
+                    record = dict(zip(selected, row))
+                    record["source_path"] = str(sophia_path) + "::" + table
+                    target.append(record)
+                _status(status_key, str(sophia_path) + "::" + table, target)
         finally:
             con.close()
     else:
-        store_status["sophia_episodes"] = "MISSING"
+        for key in ("sophia_episodes", "domain_patterns", "propertyspec_templates", "calibration_pairs", "multi_defect_combos", "dual_graph_nodes"):
+            _status(key, sophia_path, [], "MISSING")
+
+    canonical = payload.get("knowledge") if isinstance(payload.get("knowledge"), dict) else {}
+    canonical_counts = {}
+    for key, id_field, target in (
+        ("domain_patterns", "pattern_id", domain_rows),
+        ("propertyspec_templates", "template_id", property_rows),
+        ("calibration_pairs", "calibration_id", calibration_rows),
+        ("multi_defect_combos", "combo_id", combo_rows),
+        ("dual_graph_nodes", "node_id", sqlite_dual_rows),
+    ):
+        rows = []
+        for item in _collection(canonical.get(key))[:max_rows]:
+            row = dict(item)
+            row["source_path"] = "canonical-knowledge::" + key
+            rows.append(row)
+        before = len(target)
+        _merge(target, rows, id_field)
+        canonical_counts[key] = len(rows)
+        if rows:
+            store_status[key] = "SOURCED"
+    if any(canonical_counts.values()):
+        source_manifest["canonical_knowledge"] = {
+            "path": "sync_all_stores::canonical_knowledge",
+            "rows_selected": sum(canonical_counts.values()),
+            "selection_sha256": _sha(canonical_counts),
+            "counts": canonical_counts,
+        }
+
+    dual_rows = list(sqlite_dual_rows)
+    dual_path = memory_dir / "dual_graph_state.json"
+    live_dual_rows = []
+    if dual_path.is_file():
+        try:
+            snapshot = json.loads(dual_path.read_text(encoding="utf-8"))
+            for key, plane in (("nodes", ""), ("protocol_nodes", "PROTOCOL_GRAPH"), ("execution_nodes", "EXECUTION_GRAPH")):
+                for node in _collection(snapshot.get(key) if isinstance(snapshot, dict) else None)[:max_rows]:
+                    row = _dual_row(node, str(dual_path) + "::" + key, plane)
+                    if row["node_id"]:
+                        live_dual_rows.append(row)
+            _merge(dual_rows, live_dual_rows, "node_id")
+            _status("dual_graph_nodes", dual_path, dual_rows)
+        except (OSError, ValueError) as exc:
+            _status("dual_graph_nodes", dual_path, dual_rows, "ERROR:" + exc.__class__.__name__)
+    elif not dual_rows:
+        _status("dual_graph_nodes", dual_path, [], "MISSING")
+
+    graphnosis_assertion_rows = []
+    graphnosis_path = memory_dir / "graphnosis.gai"
+    graphnosis_rows = []
+    if graphnosis_path.is_file():
+        try:
+            snapshot = json.loads(graphnosis_path.read_text(encoding="utf-8"))
+            for node in _collection(snapshot.get("nodes"))[:max_rows]:
+                row = _dual_row(node, str(graphnosis_path) + "::nodes", "PROTOCOL_GRAPH")
+                if row["node_id"]:
+                    graphnosis_rows.append(row)
+            _merge(dual_rows, graphnosis_rows, "node_id")
+            for assertion in _collection(snapshot.get("assertions"))[:max_rows]:
+                row = dict(assertion)
+                row["verification_id"] = str(row.get("assertion_id") or row.get("verification_id") or "")
+                row["source_path"] = str(graphnosis_path) + "::assertions"
+                if row["verification_id"]:
+                    graphnosis_assertion_rows.append(row)
+            store_status["dual_graph_nodes"] = "SOURCED" if dual_rows else "EMPTY"
+            _status("graphnosis", graphnosis_path, {"nodes": graphnosis_rows, "assertions": graphnosis_assertion_rows, "edges": _collection(snapshot.get("edges"))})
+        except (OSError, ValueError) as exc:
+            _status("graphnosis", graphnosis_path, [], "ERROR:" + exc.__class__.__name__)
+    else:
+        _status("graphnosis", graphnosis_path, [], "MISSING")
+
+    helix_path = memory_dir / "helix_graph_vector.sqlite3"
+    helix_domain_rows, helix_dual_rows, helix_edges = [], [], []
+    if helix_path.is_file():
+        con = sqlite3.connect("file:" + str(helix_path) + "?mode=ro", uri=True)
+        try:
+            con.execute("PRAGMA query_only=ON;")
+            tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if "helix_nodes" in tables:
+                for row in con.execute("SELECT node_id,node_kind,protocol,channel,hdc_hv64,updated_at_ms FROM helix_nodes ORDER BY node_id LIMIT ?", (max_rows,)):
+                    node_id, node_kind, protocol, channel, hv, updated_at = row
+                    hv_bytes = bytes(hv or b"")
+                    record = {
+                        "node_id": str(node_id), "node_kind": str(node_kind),
+                        "protocol": str(protocol), "channel": str(channel),
+                        "hdc_hv64_hex": hv_bytes.hex(), "hdc_bits": len(hv_bytes) * 8,
+                        "updated_at_ms": int(updated_at or 0),
+                    }
+                    if "pattern" in str(node_kind).lower():
+                        helix_domain_rows.append({
+                            "pattern_id": str(node_id), "pattern_code": str(node_id),
+                            "category": "helix_hdc", "title": "Helix HDC " + str(node_id),
+                            "entry_protocol": str(protocol), "triplet_channel": str(channel),
+                            "source_path": str(helix_path) + "::helix_nodes",
+                            "_source_records": [record],
+                        })
+                    else:
+                        helix_dual_rows.append({
+                            "node_id": str(node_id), "graph_plane": "HELIX_HDC",
+                            "node_label": str(node_kind), "protocol_name": str(protocol),
+                            "channel": str(channel), "properties_json": json.dumps(record, sort_keys=True),
+                            "content_sha256": hashlib.sha256(hv_bytes).hexdigest(),
+                            "source_path": str(helix_path) + "::helix_nodes",
+                            "_source_records": [record],
+                        })
+            if "helix_edges" in tables:
+                for row in con.execute("SELECT edge_id,src_id,dst_id,edge_type,weight FROM helix_edges ORDER BY edge_id LIMIT ?", (max_rows,)):
+                    helix_edges.append({
+                        "edge_id": str(row[0]), "src_id": str(row[1]), "dst_id": str(row[2]),
+                        "edge_type": str(row[3]), "weight": float(row[4]),
+                    })
+            _merge(domain_rows, helix_domain_rows, "pattern_id")
+            _merge(dual_rows, helix_dual_rows, "node_id")
+            if helix_domain_rows:
+                store_status["domain_patterns"] = "SOURCED"
+            if helix_dual_rows:
+                store_status["dual_graph_nodes"] = "SOURCED"
+            _status("helix", helix_path, {"nodes": helix_domain_rows + helix_dual_rows, "edges": helix_edges})
+        finally:
+            con.close()
+    else:
+        _status("helix", helix_path, [], "MISSING")
+
+    edge_map = {}
+    for edge in helix_edges:
+        edge_map.setdefault(edge["src_id"], []).append({"helix_edge": edge})
+    for row in domain_rows + dual_rows:
+        row_id = str(row.get("pattern_id") or row.get("node_id") or "")
+        if row_id in edge_map:
+            row.setdefault("_source_records", []).extend(edge_map[row_id])
+
+    puma_rows = []
+    puma_path = memory_dir / "move_rules.metta"
+    if puma_path.is_file():
+        text = puma_path.read_text(encoding="utf-8")
+        for match in list(re.finditer(r"\(=\s*\(([^\s()]+)", text))[:max_rows]:
+            start = match.start()
+            depth, end = 0, start
+            for idx in range(start, len(text)):
+                if text[idx] == "(":
+                    depth += 1
+                elif text[idx] == ")":
+                    depth -= 1
+                    if depth == 0:
+                        end = idx + 1
+                        break
+            expression = text[start:end]
+            rule_name = match.group(1)
+            equation_id = hashlib.sha256((rule_name + "\0" + expression).encode("utf-8")).hexdigest()[:12]
+            puma_rows.append({
+                "pattern_id": "PUMA-" + rule_name + "-" + equation_id,
+                "pattern_code": rule_name, "category": "puma_metta",
+                "title": "PUMA MeTTa rule " + rule_name,
+                "formal_invariant": expression,
+                "source_path": str(puma_path), "_source_records": [{"expression": expression}],
+            })
+        _merge(domain_rows, puma_rows, "pattern_id")
+        if puma_rows:
+            store_status["domain_patterns"] = "SOURCED"
+        _status("puma_rules", puma_path, puma_rows)
+    else:
+        _status("puma_rules", puma_path, [], "MISSING")
 
     cognee_rows = []
     cognee_path = memory_dir / "cognee_feedback.json"
     if cognee_path.is_file():
         try:
             snapshot = json.loads(cognee_path.read_text(encoding="utf-8"))
+            for item in _collection(snapshot.get("insights"))[:max_rows]:
+                row = dict(item)
+                row["insight_id"] = str(row.get("insight_id") or "COG-" + _sha(row)[:24])
+                row["source_path"] = str(cognee_path) + "::insights"
+                cognee_rows.append(row)
             penalties = snapshot.get("strategy_penalties") or {}
             contradictions = snapshot.get("consecutive_contradictions") or {}
+            repairs = snapshot.get("harness_repair_rules") or {}
             for arm, delta in list(penalties.items())[:max_rows]:
                 cognee_rows.append({
-                    "insight_id": "COG-ARM-" + str(arm),
-                    "strategy_arm": str(arm),
+                    "insight_id": "COG-ARM-" + str(arm), "strategy_arm": str(arm),
                     "failure_category": str(snapshot.get("format") or "Cognee-ECL"),
                     "ucb1_penalty_delta": float(delta),
                     "consecutive_contradictions": int(contradictions.get(arm) or 0),
-                    "harness_repair_rule": "",
+                    # The live ECL snapshot stores repair rules as a list;
+                    # only a mapping has an honest arm-specific association.
+                    "harness_repair_rule": str(repairs.get(arm) or "") if isinstance(repairs, dict) else "",
+                    "source_repair_rules": repairs if isinstance(repairs, list) else [],
+                    "source_path": str(cognee_path) + "::strategy_penalties",
                 })
-            store_status["cognee_feedback"] = "SOURCED" if cognee_rows else "EMPTY"
-            generation_parts.append("cognee:" + str(len(cognee_rows)))
+            _status("cognee_feedback", cognee_path, cognee_rows)
         except (OSError, ValueError) as exc:
-            store_status["cognee_feedback"] = "ERROR:" + exc.__class__.__name__
+            _status("cognee_feedback", cognee_path, [], "ERROR:" + exc.__class__.__name__)
     else:
-        store_status["cognee_feedback"] = "MISSING"
+        _status("cognee_feedback", cognee_path, [], "MISSING")
 
-    dual_rows = []
-    dual_path = memory_dir / "dual_graph_state.json"
-    if dual_path.is_file():
+    bounty_rows = []
+    bounty_path = memory_dir / "latest_verified_bounties.json"
+    if bounty_path.is_file():
         try:
-            snapshot = json.loads(dual_path.read_text(encoding="utf-8"))
-            nodes = snapshot.get("nodes") if isinstance(snapshot, dict) else None
-            if isinstance(nodes, list):
-                for node in nodes[:max_rows]:
-                    if isinstance(node, dict) and str(node.get("node_id") or "").strip():
-                        dual_rows.append({
-                            "node_id": str(node.get("node_id")),
-                            "graph_plane": str(node.get("graph_plane") or ""),
-                            "map_layer": str(node.get("map_layer") or ""),
-                            "node_label": str(node.get("node_label") or ""),
-                            "protocol_name": str(node.get("protocol_name") or ""),
-                            "package_version": str(node.get("package_version") or ""),
-                            "channel": str(node.get("channel") or ""),
-                            "title": str(node.get("title") or ""),
-                            "properties_json": json.dumps(node, sort_keys=True, default=str),
-                            "content_sha256": hashlib.sha256(json.dumps(node, sort_keys=True, default=str).encode("utf-8")).hexdigest(),
-                        })
-                store_status["dual_graph_nodes"] = "SOURCED" if dual_rows else "EMPTY"
-                generation_parts.append("dual:" + str(len(dual_rows)))
-            else:
-                store_status["dual_graph_nodes"] = "MISSING_NODES"
+            snapshot = json.loads(bounty_path.read_text(encoding="utf-8"))
+            records = snapshot.get("bounties") if isinstance(snapshot, dict) else snapshot
+            verified = [row for row in _collection(records) if str(row.get("verification_status") or "").upper().startswith("VERIFIED")]
+            for item in verified[:max_rows]:
+                bounty_id = str(item.get("bounty_id") or item.get("job_id") or "").strip()
+                if not bounty_id:
+                    continue
+                protocols = item.get("protocols") if isinstance(item.get("protocols"), list) else []
+                raw_p_score = item.get("p_score")
+                bounty_rows.append({
+                    # Preserve the verified source payload (including witness
+                    # fields) alongside the normalized Ladybug projection.
+                    **item,
+                    "bounty_id": bounty_id,
+                    "protocol_name": str(item.get("protocol_name") or next((str(p) for p in protocols if p), "")),
+                    "defect_class": str(item.get("defect_class") or item.get("property_spec") or ""),
+                    "p_score": float(raw_p_score) if raw_p_score not in (None, "") else None,
+                    "verification_status": str(item.get("verification_status") or ""),
+                    "source_path": str(bounty_path), "_source_records": [item],
+                })
+            _status("verified_bounties", bounty_path, bounty_rows)
         except (OSError, ValueError) as exc:
-            store_status["dual_graph_nodes"] = "ERROR:" + exc.__class__.__name__
+            _status("verified_bounties", bounty_path, [], "ERROR:" + exc.__class__.__name__)
     else:
-        store_status["dual_graph_nodes"] = "MISSING"
+        _status("verified_bounties", bounty_path, [], "MISSING")
 
-    generation = "cognitive-bridge-" + hashlib.sha256("|".join(generation_parts).encode("utf-8")).hexdigest()[:24]
+    row_sets = (sophia_rows, cognee_rows, dual_rows, domain_rows, property_rows, calibration_rows, combo_rows, bounty_rows, graphnosis_assertion_rows)
+    for rows in row_sets:
+        for row in rows:
+            row["payload_json"] = json.dumps(row, sort_keys=True, default=str)
+    source_payload = {
+        "sophia_episodes": sophia_rows, "cognee_feedback": cognee_rows,
+        "dual_graph_nodes": dual_rows, "domain_patterns": domain_rows,
+        "propertyspec_templates": property_rows, "calibration_pairs": calibration_rows,
+        "multi_defect_combos": combo_rows, "verified_bounties": bounty_rows,
+        "graphnosis_assertions": graphnosis_assertion_rows,
+        "source_manifest": source_manifest,
+    }
+    source_digest = _sha(source_payload)
+    generation = "cognitive-bridge-" + source_digest[:24]
+    provenance = "local-stores:" + "+".join(sorted(source_manifest))
+
+    def _derive_pattern_matches(engine):
+        cpg_rows = engine._exec("MATCH (c:CpgNode) RETURN c.cpg_id,c.protocol,c.module_id,c.function_name")
+        by_signature = {}
+        for cpg_id, protocol, module_id, function_name in cpg_rows:
+            key = (str(module_id or ""), str(function_name or ""))
+            by_signature.setdefault(key, []).append((str(cpg_id), str(protocol or "")))
+        matches, seen = [], set()
+        derivation = {"explicit": 0, "unique_signature": 0, "missing_endpoint": 0, "ambiguous_endpoint": 0}
+        for pattern in domain_rows:
+            pattern_id = str(pattern.get("pattern_id") or "").strip()
+            explicit = str(pattern.get("target_cpg_id") or "").strip()
+            candidates = []
+            if explicit:
+                candidates = [(explicit, "")]
+                derivation["explicit"] += 1
+            else:
+                key = (str(pattern.get("module_name") or ""), str(pattern.get("function_name") or ""))
+                if not all(key):
+                    derivation["missing_endpoint"] += 1
+                    continue
+                protocol = str(pattern.get("entry_protocol") or "").casefold()
+                candidates = [item for item in by_signature.get(key, []) if not protocol or item[1].casefold() == protocol]
+                if len(candidates) == 1:
+                    derivation["unique_signature"] += 1
+                elif len(candidates) > 1:
+                    derivation["ambiguous_endpoint"] += 1
+                    continue
+                else:
+                    derivation["missing_endpoint"] += 1
+                    continue
+            for cpg_id, _protocol in candidates:
+                pair = (pattern_id, cpg_id)
+                if pattern_id and cpg_id and pair not in seen:
+                    seen.add(pair)
+                    matches.append({"pattern_id": pattern_id, "cpg_id": cpg_id})
+        return matches, derivation
+
+    expected = {
+        "sophia_episodes": len({str(r.get("episode_id") or "") for r in sophia_rows if str(r.get("episode_id") or "").strip()}),
+        "cognee_feedback": len({str(r.get("insight_id") or "") for r in cognee_rows if str(r.get("insight_id") or "").strip()}),
+        "dual_graph_nodes": len({str(r.get("node_id") or "") for r in dual_rows if str(r.get("node_id") or "").strip()}),
+        "domain_patterns": len({str(r.get("pattern_id") or "") for r in domain_rows if str(r.get("pattern_id") or "").strip()}),
+        "propertyspec_templates": len({str(r.get("template_id") or "") for r in property_rows if str(r.get("template_id") or "").strip()}),
+        "calibration_pairs": len({str(r.get("calibration_id") or "") for r in calibration_rows if str(r.get("calibration_id") or "").strip()}),
+        "multi_defect_combos": len({str(r.get("combo_id") or "") for r in combo_rows if str(r.get("combo_id") or "").strip()}),
+        "verified_bounties": len({str(r.get("bounty_id") or "") for r in bounty_rows if str(r.get("bounty_id") or "").strip()}),
+        "graphnosis_assertions": len({str(r.get("verification_id") or "") for r in graphnosis_assertion_rows if str(r.get("verification_id") or "").strip()}),
+    }
+    require_effect = any(not bool(row.get("is_stale")) for row in domain_rows)
+    match_state = {"pattern_matches_cpg": 0}
 
     def _write(engine):
+        matches, derivation = _derive_pattern_matches(engine)
+        match_state["pattern_matches_cpg"] = len(matches)
+        match_state["derivation"] = derivation
         res = engine.ingest_cognitive_bridge_facts(
-            sophia_episodes=sophia_rows,
-            cognee_feedback=cognee_rows,
-            dual_graph_nodes=dual_rows,
-            provenance="local-stores:asi_arch_memory+cognee_feedback+dual_graph_state",
-            source_generation=generation,
-            source_revision=hashlib.sha256(generation.encode("utf-8")).hexdigest(),
-            scope=str(payload.get("scope") or "local"),
+            sophia_episodes=sophia_rows, cognee_feedback=cognee_rows,
+            dual_graph_nodes=dual_rows, domain_patterns=domain_rows,
+            propertyspec_templates=property_rows, calibration_pairs=calibration_rows,
+            multi_defect_combos=combo_rows, verified_bounties=bounty_rows,
+            graphnosis_assertions=graphnosis_assertion_rows,
+            pattern_matches_cpg=matches,
+            provenance=provenance, source_generation=generation,
+            source_revision=source_digest, scope=str(payload.get("scope") or "local"),
+            allow_dedicated_cpg=allow_cpg,
         )
         res["store_status"] = store_status
+        res["source_manifest"] = source_manifest
+        res["pattern_match_derivation"] = derivation
+        res["target_store"] = target_store
+        res["db_path"] = str(payload["db_path"])
         return res
 
-    result = _locked_write(payload["db_path"], payload["lock_root"], _write)
+    def _validate(reader, _res):
+        expected_readback = {**expected, "pattern_matches_cpg": match_state["pattern_matches_cpg"]}
+        return reader.verify_cognitive_bridge_readback(
+            expected=expected_readback, source_generation=generation,
+            source_revision=source_digest, scope=str(payload.get("scope") or "local"),
+            require_effect=require_effect,
+        )
+
+    result = _locked_write(payload["db_path"], payload["lock_root"], _write, readback=True, readback_validator=_validate)
     if not result.get("ok"):
         result["store_status"] = store_status
+        result["source_manifest"] = source_manifest
+    print(json.dumps(result))
+    raise SystemExit(0)
+
+if op == "w11_predicates":
+    import importlib.util as _ilu
+    if not any(_ilu.find_spec(c) for c in ("ladybug", "real_ladybug")):
+        print(json.dumps({"ok": False, "status": "UNAVAILABLE", "reason": "ladybug (0.24.0+) not installed"}))
+        raise SystemExit(0)
+
+    def _write(engine):
+        return engine.ingest_w11_predicate_state(
+            rows=payload.get("rows") or [],
+            status=str(payload.get("status") or ""),
+            open_reason=str(payload.get("open_reason") or ""),
+            provenance=str(payload.get("provenance") or ""),
+            source_generation=str(payload.get("source_generation") or ""),
+            source_revision=str(payload.get("source_revision") or ""),
+            scope=str(payload.get("scope") or ""),
+        )
+
+    result = _locked_write(payload["db_path"], payload["lock_root"], _write, readback=True)
     print(json.dumps(result))
     raise SystemExit(0)
 
@@ -5914,13 +6335,22 @@ def _pkg160_ladybug_paths(memory_dir: Path | str, ipc_dir: Optional[Path | str] 
         # schema-isolation contract), so bridges write a sibling depth store.
         db_path = safe_mem / "ladybug_cpg_depth_v1.lbug"
     db_path = db_path.resolve()
+    cpg_override = str(os.environ.get("SHADOW_LADYBUG_CPG_DB_PATH", "")).strip()
+    if cpg_override:
+        cpg_db_path = Path(cpg_override).expanduser()
+        if not cpg_db_path.is_absolute():
+            cpg_db_path = safe_mem / cpg_db_path
+    else:
+        cpg_db_path = safe_mem / "ladybug_cpg_v27.lbug"
+    cpg_db_path = cpg_db_path.resolve()
     db_path.parent.mkdir(parents=True, exist_ok=True)
+    cpg_db_path.parent.mkdir(parents=True, exist_ok=True)
     lock_root = (
         Path(_sanitize_local_dir(ipc_dir))
         if ipc_dir is not None
         else _resolve_private_ipc_dir(safe_mem)
     ).resolve()
-    return {"db_path": str(db_path), "lock_root": str(lock_root)}
+    return {"db_path": str(db_path), "cpg_db_path": str(cpg_db_path), "lock_root": str(lock_root)}
 
 
 def ingest_movy_repo_info_into_ladybug(
@@ -5961,21 +6391,70 @@ def ingest_cognitive_bridges_into_ladybug(
     ipc_dir: Optional[Path | str] = None,
     max_rows: int = 25,
     scope: str = "local",
+    target_store: str = "depth",
+    knowledge: Optional[Dict[str, Sequence[Dict[str, Any]]]] = None,
 ) -> Dict[str, Any]:
-    """Bridge: cognitive stores (Sophia/Cognee/DualGraph) -> Ladybug bridge nodes.
+    """Bridge real cognitive/domain sources into the selected Ladybug store.
 
-    Reads ONLY actually existing local stores (asi_arch_memory.db read-only,
-    cognee_feedback.json, dual_graph_state.json); every missing store is
-    reported MISSING with zero rows -- no synthetic productive claims.
+    ``target_store='depth'`` preserves the historical sibling-store contract.
+    ``target_store='cpg'`` explicitly selects the canonical CPG reader store
+    and persists its receipt in StoreProvenanceNode.  ``knowledge`` is the
+    already grounded canonical projection assembled by sync_all_stores; it is
+    merged with (never substituted for) live Sophia/Dual/Graphnosis/Helix/PUMA
+    sources.  A fresh read-only connection must verify every selected ID,
+    generation, source SHA, receipt and the knowledge-derived effect.
     """
+    if target_store not in {"depth", "cpg"}:
+        return {"ok": False, "status": "INVALID_TARGET_STORE", "target_store": str(target_store)}
     paths = _pkg160_ladybug_paths(memory_dir, ipc_dir)
     return _run_pkg160_depth_worker(
         "cognitive_bridges",
         {
-            "db_path": paths["db_path"],
+            "db_path": paths["cpg_db_path"] if target_store == "cpg" else paths["db_path"],
             "lock_root": paths["lock_root"],
             "memory_dir": str(Path(_sanitize_local_dir(memory_dir))),
             "max_rows": int(max_rows),
+            "scope": str(scope),
+            "target_store": str(target_store),
+            "knowledge": {
+                str(key): [dict(row) for row in rows]
+                for key, rows in (knowledge or {}).items()
+            },
+        },
+    )
+
+
+def ingest_w11_predicates_into_ladybug(
+    memory_dir: Path | str,
+    *,
+    rows: Optional[Sequence[Dict[str, Any]]] = None,
+    status: str = "",
+    open_reason: str = "",
+    provenance: str = "",
+    source_generation: str = "",
+    source_revision: str = "",
+    scope: str = "",
+    ipc_dir: Optional[Path | str] = None,
+) -> Dict[str, Any]:
+    """Write grounded W11 rows (or an explicit OPEN state) into a depth store.
+
+    The worker uses the fair writer lock and pybind11-isolated subprocess.  A
+    fresh read-only connection proves the persisted W11 rows and preserves the
+    existing AST/CFG/TAINT counters.  No dedicated CPG or production store is
+    selected implicitly; callers must provide the intended staging memory_dir.
+    """
+    paths = _pkg160_ladybug_paths(memory_dir, ipc_dir)
+    return _run_pkg160_depth_worker(
+        "w11_predicates",
+        {
+            "db_path": paths["db_path"],
+            "lock_root": paths["lock_root"],
+            "rows": [dict(row) for row in (rows or [])],
+            "status": str(status),
+            "open_reason": str(open_reason),
+            "provenance": str(provenance),
+            "source_generation": str(source_generation),
+            "source_revision": str(source_revision),
             "scope": str(scope),
         },
     )

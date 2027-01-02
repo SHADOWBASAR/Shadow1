@@ -1,4 +1,436 @@
 {
+  "ssot_apply_native_r1_2027_01_01": {
+    "task_id": "SSOT-APPLY-NATIVE-R1",
+    "status": "APPLY_NATIVE_READBACK_RECORDED_ACCEPTANCE_GATES_OPEN",
+    "recorded_at_utc": "2027-01-01T21:44:06Z",
+    "agent": "shadow-indexer",
+    "requester_session": "agent:shadow-coordinator:main",
+    "report": "docs/reports/2027-01-01-apply-native-readback-r1.json",
+    "provenance": "Verified production readback facts supplied by the coordinator in task SSOT-APPLY-NATIVE-R1; this subtask performed only local additive SSOT documentation and validation, not an independent SSH readback or VM mutation.",
+    "canonical_production_root": "/srv/shadow/prod",
+    "production_repo": {
+      "path": "/srv/shadow/prod/repo",
+      "role": "source subdirectory only; /srv/shadow/prod is the canonical root, not the repository itself",
+      "vm1_head": "300fed496c770d0d218df5afe4a0f7a61c757ff7",
+      "vm2_head": "300fed496c770d0d218df5afe4a0f7a61c757ff7"
+    },
+    "vm1": {
+      "name": "shadow-vm1",
+      "apply": {
+        "exit_code": 0,
+        "backup_path": "/srv/shadow/prod/backups/pre-deploy-20270101T212837Z"
+      },
+      "measured_sync": {
+        "receipt": "5300c4c3ef2191fd23e649efe05c6db325f9ed35b777932e70bf2d7eb6ea4526",
+        "status": "SUCCESS",
+        "generated_at_utc": "2027-01-01T21:36:02Z",
+        "timer": {
+          "active_state": "active"
+        },
+        "service": {
+          "type": "oneshot",
+          "active_state": "inactive",
+          "result": "success"
+        }
+      },
+      "latest_native_generation": {
+        "generation": "190868d045218ab7ab511edabb9057ab1f64ea6b925fb81bad7b2386f04c2048",
+        "status": "SUCCESS",
+        "assignments": 12,
+        "verified_receipts": 2
+      }
+    },
+    "vm2": {
+      "name": "shadow-vm2",
+      "apply": {
+        "exit_code": 0,
+        "backup_path": "/srv/shadow/prod/backups/pre-deploy-20270101T212905Z"
+      },
+      "latest_native_generation": {
+        "generation": "3be188af06844632e5171140a78f13a458d2f13e0c8352aa6b6eba5a8876fbed",
+        "status": "SUCCESS",
+        "assignments": 12,
+        "verified_receipts": 2
+      }
+    },
+    "neo4j": {
+      "apply_performed": false,
+      "status": "NO_APPLY"
+    },
+    "open_limitations": [
+      "W11/depth limitations remain open",
+      "framework limitations remain open"
+    ],
+    "e2_uq32_blocker": {
+      "task_id": "LIVE-E2-UQ32-PARALLAX-R1",
+      "status": "BLOCKED_FAIL_CLOSED",
+      "classification": "OPEN_E2_BLOCKER_NOT_A_FINDING_OR_SUCCESS",
+      "report": "docs/reports/2027-01-01-live-e2-uq32-parallax-r1.json",
+      "report_sha256": "a2ce0ded688db6c7e696bbcec22b13710fbe1a292fed59013d85ca1ee47e3802",
+      "report_raw_sha256_verified_in_freeze_worktree": true,
+      "candidate": {
+        "queue_id": 15,
+        "queue_status": "FALSIFIED"
+      },
+      "patched_control": {
+        "attested_patched_pkg_id": "0xed59b371104c77384e6dd97db0aeabe7e0c6e7987f0f230a003ea07d489fd517",
+        "endpoint": "127.0.0.1:9006",
+        "grpc_code": "NotFound",
+        "grpcurl_exit_code": 69,
+        "checkpoint_match": false,
+        "compiled_patch": null,
+        "e2_gate_eligible": false
+      },
+      "new_ptb_constructed": false,
+      "new_financial_effect_established": false,
+      "financial_effect": "NOT_MEASURED",
+      "E2": 0,
+      "E3": 0,
+      "full_loop_accepted": false
+    },
+    "ado_112": {
+      "status": "FAILED",
+      "authorized_log_details_available": false,
+      "note": "No authorized log details were supplied; no root-cause or code-defect claim is made."
+    },
+    "gitlab_quota_failures": {
+      "code_evidence": false,
+      "note": "GitLab quota failures are not code evidence."
+    },
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "history_and_routing": "All pre-existing schema fields, history, active routing values and acceptance gates are preserved; this is an additive dated receipt, not a release promotion.",
+    "index_semantics": "Additive readback reanchor only; no AST regeneration, no count/source-revision/revision-binding changes, and no runtime acceptance inferred from this index."
+  },
+  "pkg174_deployment_ssot_2027_01_01": {
+    "task_id": "PKG174-DEPLOYMENT-SSOT",
+    "executed_at_utc": "2027-01-01T18:30:00Z",
+    "updated_at_utc": "2027-01-01T18:30:00Z",
+    "agent": "shadow-indexer",
+    "status": "DONE",
+    "report": "docs/reports/2027-01-01-pkg174-deployment-result.md",
+    "report_json": "docs/reports/2027-01-01-pkg174-deployment-result.json",
+    "nature": "ADDITIVE DEPLOYMENT-COMPLETION REANCHOR ONLY; no AST regeneration, no sourceFingerprint/manifest/dirty_now rewrite and no historical hash replacement.",
+    "evidence_scope": "Deployment, VM, database, test and CI facts were supplied by shadow-coordinator in the task dated 2027-01-01 19:30 GMT+1. This documentation-only run independently read local Git HEAD bb2529e63ddc3803cb059abff453e6b4c98b587d and the ADO merge commit/parents; it performed no SSH, cloud, remote-Git, database, service or CI access.",
+    "observed_head_2027_01_01": {
+      "commit": "bb2529e63ddc3803cb059abff453e6b4c98b587d",
+      "branch": "feat/g0-unified-freeze",
+      "head_subject": "fix(pkg174): close control and graph validation gaps",
+      "local_git_readback": true
+    },
+    "source_revision": {
+      "commit": "bb2529e63ddc3803cb059abff453e6b4c98b587d",
+      "local_head_verified": true,
+      "local_head_subject": "fix(pkg174): close control and graph validation gaps",
+      "published_remotes": [
+        "origin",
+        "gitlab",
+        "azure"
+      ],
+      "remote_publication_provenance": "Coordinator-supplied completion fact; not independently re-queried in this task.",
+      "vm1_commit": "bb2529e63ddc3803cb059abff453e6b4c98b587d",
+      "vm2_commit": "bb2529e63ddc3803cb059abff453e6b4c98b587d"
+    },
+    "deployment": {
+      "integration_done": true,
+      "vm1": {
+        "apply_rc": 0,
+        "backup_path": "/srv/shadow/prod/backups/pre-deploy-20270101T181542Z",
+        "backup_size_display": "1.1G"
+      },
+      "vm2": {
+        "apply_rc": 0,
+        "backup_path": "/srv/shadow/prod/backups/pre-deploy-20270101T181947Z",
+        "backup_size_display": "1.3G"
+      },
+      "both_production_repos_exact_commit": "bb2529e63ddc3803cb059abff453e6b4c98b587d"
+    },
+    "runtime": {
+      "vm1": {
+        "orchestrator": {
+          "pre_restart_result": "PASS COMPLETE",
+          "pass_complete_utc": "2027-01-01T18:27:56Z",
+          "restarted": true,
+          "active_pid": 3057979
+        },
+        "controller": "active",
+        "fork": "active"
+      },
+      "vm2": {
+        "services": {
+          "racer": {
+            "state": "active",
+            "pid": 651061
+          },
+          "leontief": {
+            "state": "active",
+            "pid": 651064
+          },
+          "static": {
+            "state": "active",
+            "pid": 651065
+          }
+        },
+        "parallax_ports": {
+          "9002": "active",
+          "9005": "active",
+          "9006": "active"
+        }
+      }
+    },
+    "ladybug_readback": {
+      "status": "read_only_verified",
+      "access": "direct read-only",
+      "counts": {
+        "AstNode": 22737,
+        "CfgBlock": 24331,
+        "TaintFlow": 3167,
+        "CFG_NEXT": 21801,
+        "DATA_DEP": 28871,
+        "TAINT_REACHES": 3167,
+        "AST_OF_FUNCTION": 22737,
+        "CFG_OF_FUNCTION": 24331
+      }
+    },
+    "vm2_framework_evidence": {
+      "racer": {
+        "run_id": "smt-race-1798827921230903945-651061",
+        "genuinely_new_run": true,
+        "non_vacuous_state": "UNCHECKED",
+        "non_vacuity_confirmed": false
+      },
+      "static": {
+        "tree_sitter": "OK",
+        "package": "kd_wallet_staking"
+      },
+      "open_limits": [
+        "MoveScanner CFG panic",
+        "Revela enum limits"
+      ]
+    },
+    "control": {
+      "one_shot_activated": false,
+      "production_control_status_file_present": false,
+      "forced_writer": false,
+      "petri_status": "MISSING_INPUT"
+    },
+    "tests": {
+      "final_focused_native_main_set": {
+        "passed": 154,
+        "skipped": 17,
+        "rc": 0
+      },
+      "unchanged_process_group_existing_test": {
+        "standalone_result": "1/1 passed",
+        "complete_pkg157_file_result": "flaky failure",
+        "complete_pkg157_file_claimed_green": false
+      },
+      "secret_scan": "clean"
+    },
+    "ci_readback": {
+      "gitlab": {
+        "pipeline_id": 3271830911,
+        "iid": 103,
+        "result": "success",
+        "commit": "bb2529e63ddc3803cb059abff453e6b4c98b587d"
+      },
+      "azure_devops": {
+        "build": 101,
+        "result": "succeeded",
+        "merge_commit": "e24253a972121486c530a9598ce0636f8507db8a",
+        "merge_parents": [
+          "a749eb148a20746baa4735f9e6112b9c2d73b4f2",
+          "bb2529e63ddc3803cb059abff453e6b4c98b587d"
+        ],
+        "merge_commit_and_parents_locally_verified": true
+      },
+      "sonarcloud": {
+        "pull_request": 7,
+        "quality_gate": "OK"
+      },
+      "github": {
+        "self_hosted_jobs_result": "failed",
+        "logs_available": false,
+        "infrastructure_available": false,
+        "ci_clearance": false,
+        "note": "Self-hosted jobs remain failed without logs/infrastructure; no GitHub CI release clearance is claimed."
+      }
+    },
+    "acceptance": {
+      "E2": 0,
+      "E3": 0,
+      "full_loop_accepted": false,
+      "no_bounty": true
+    },
+    "deferred_without_new_review_loop": [
+      "Pydantic contract",
+      "relative grammar path",
+      "Petri manifest double-read hash comparison",
+      "IPC /tmp hardening"
+    ],
+    "next_task": {
+      "id": "E2-EVIDENCE-CHAIN",
+      "objective": "Reale gebundene Petri-/Non-Vacuity-/Witness-/Patched-Control-E2-Kette produktiv nachweisen.",
+      "ordered_todos": [
+        "Reale gebundene Petri-/Non-Vacuity-/Witness-/Patched-Control-E2-Kette produktiv nachweisen; petri MISSING_INPUT und Racer UNCHECKED nicht als Bestaetigung behandeln.",
+        "W11 und kognitive Bruecken produktiv nachweisen; Neo4j-L3 nur mit separatem Apply-GO.",
+        "MoveScanner native V7 sowie vier Revela-Enums schliessen; CFG-Panic und Enum-Limits mit terminalem Test und Live-Readback belegen.",
+        "Erst danach vollstartbare logische Klone in ersin-basar@web.de erstellen; keine Klon-Freigabe aus Deployment oder CI allein."
+      ]
+    },
+    "resume_rule": "Start E2-EVIDENCE-CHAIN first; then W11/cognitive bridges with separate Neo4j-L3 Apply-GO; then MoveScanner native V7 plus four Revela enums; logical clones only afterwards.",
+    "index_state_unchanged": {
+      "regenerated": false,
+      "symbols_catalog_entries": 8432,
+      "call_edges_entries": 140,
+      "bound_local_crates": 35,
+      "historical_sourceFingerprint_manifest_dirty_now_preserved": true
+    },
+    "protections": {
+      "other_files_edited": 0,
+      "commits": 0,
+      "pushes": 0,
+      "deploys": 0,
+      "remote_accesses": 0,
+      "vm_db_service_mutations": 0,
+      "mainnet_transactions": 0,
+      "historical_pins_replaced": 0,
+      "ast_index_regenerated": false
+    },
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  },
+  "pkg174_live_resume_2027_01_01": {
+    "task_id": "PKG174-INDEXER-KIMI",
+    "executed_at_utc": "2027-01-01T16:20:00Z",
+    "updated_at_utc": "2027-01-01T16:24:00Z",
+    "agent": "shadow-indexer",
+    "report": "docs/reports/2027-01-01-pkg174-live-resume.md",
+    "nature": "ADDITIVE LIVE-RESUME REANCHOR ONLY; no AST regeneration, no sourceFingerprint/manifest/dirty_now rewrite and no historical hash replacement.",
+    "evidence_scope": "Coordinator-supplied live VM/backup/CI facts from 2027-01-01 17:20 GMT+1; local HEAD independently verified; no independent SSH/cloud/CI readback in this documentation-only task.",
+    "readonly_evidence_2027_01_01T16_24Z": {
+      "observed_at_utc": "2027-01-01T16:24:00Z",
+      "source": "Independent evidence read-only finding routed by shadow-coordinator; values not independently re-queried by this documentation-only task.",
+      "acceptance": {
+        "E2": 0,
+        "E3": 0,
+        "full_loop_accepted": false
+      },
+      "ipc_validation_queue": {
+        "pending_e1_rows": 971,
+        "smt_rows": 964,
+        "semantics_rows": 7,
+        "secondary_family": null,
+        "secondary_family_present": false,
+        "non_vacuous_verified": 0,
+        "patched_control_executed": 0,
+        "bayes_confidence_gte_0_9346": 0,
+        "verifier_signoff": 0
+      },
+      "fresh_live_findings_total": 7,
+      "fresh_live_findings_is_e2": false,
+      "solver_evidence": {
+        "vm1": {
+          "sat_count": 242,
+          "solver": "z3",
+          "only_z3": true
+        },
+        "vm2": {
+          "snapshot_solvers": [
+            "z3",
+            "cvc5"
+          ],
+          "formula_sha256_mismatch_count": 6,
+          "formula_sha256_sample_count": 10,
+          "referenced_smt2_files_match": false
+        },
+        "disjoint_witness_families": false,
+        "family_note": "z3 and cvc5 are both family smt and therefore not disjoint witness families."
+      },
+      "parallax_v7_v9": {
+        "differential_real": true,
+        "e2_gate_eligible": false,
+        "checkpoint_match": false,
+        "compiled_patch": null
+      },
+      "required_control_work": [
+        "exact job_id/run_id binding",
+        "immutable formula/source/mv/package digests",
+        "disjoint witness families",
+        "non-vacuity negative test",
+        "p_bounty>=0.9346",
+        "checkpoint- and compiled-patch-bound :9002/:9006 control"
+      ],
+      "promotion_allowed": false
+    },
+    "observed_head_2027_01_01": {
+      "commit": "b7e53a1ff5001a129fd3a0924e231168ce01e0af",
+      "branch": "feat/g0-unified-freeze",
+      "head_subject": "fix(ladybug): use configured readback pool and reanchor ADO98 config",
+      "local_git_readback": true
+    },
+    "production_vm_anchor": {
+      "vm1_commit": "b7e53a1ff5001a129fd3a0924e231168ce01e0af",
+      "vm2_commit": "b7e53a1ff5001a129fd3a0924e231168ce01e0af",
+      "vm1_backup": {
+        "path": "/srv/shadow/prod/backups/pre-deploy-20270101T151759Z",
+        "size_display": "1,1G"
+      },
+      "vm2_backup": {
+        "path": "/srv/shadow/prod/backups/pre-deploy-20270101T152023Z",
+        "size_display": "1,3G"
+      }
+    },
+    "lan_mirror": {
+      "root": "/home/ff/shadow1_mirror/ersinbasar_20270101T0523Z",
+      "contains_both_eb_backups": true,
+      "vm1_directory": "backup-ersinbasar-453156ba-20270101T0523Z",
+      "vm2_directory": "backup-ersinbasar-ad8f4e0e-20270101T0523Z",
+      "prior_readback_report": "docs/reports/2027-01-01-eb-recovery-evidence.json"
+    },
+    "ci_readback": {
+      "ado": {
+        "build": 100,
+        "result": "succeeded"
+      },
+      "gitlab": {
+        "pipeline": 102,
+        "result": "success"
+      },
+      "sonarcloud": {
+        "pull_request": 7,
+        "result": "OK"
+      }
+    },
+    "open_todos_ordered": [
+      "W11, kognitive Bruecken und Neo4j-L3: Writer->Reader->Effect und L3-Readback produktiv nachweisen; W11 nicht als abgeschlossen markieren.",
+      "MoveScanner-V7, tree_sitter und Revela-Enums: V7-/AST-/Enum-Kompatibilitaet mit terminalen Tests und Live-Readback schliessen.",
+      "petri_closure und validation queue: 971 PENDING/E1-Zeilen (964 smt, 7 semantics) mit exakter job_id/run_id-Bindung und unveraenderlichen formula/source/mv/package-Digests bearbeiten; 6/10 formula_sha256-Mismatches auf VM2 schliessen.",
+      "E2=0/E3=0/full_loop_accepted=false: fresh_live_findings_total=7 ist nicht E2; disjunkte Witness-Familien, Non-Vacuity-Negativtest, p_bounty>=0.9346, verifier_signoff und checkpoint-/compiled-patch-gebundene :9002/:9006-Control nachweisen; z3+cvc5 sind nicht disjunkt, PARALLAX e2_gate_eligible=false; keine Promotion ohne diese Nachweise.",
+      "Vollstartbare logische Klone in ersin-basar@web.de erst nach Produktivnachweis; keine Klon-Freigabe aus Backups oder CI allein."
+    ],
+    "resume_rule": "Process the five TODO chains in listed order. Do not create or authorize fully bootable logical clones in ersin-basar@web.de before production evidence exists.",
+    "index_state_unchanged": {
+      "regenerated": false,
+      "symbols_catalog_entries": 8432,
+      "call_edges_entries": 140,
+      "bound_local_crates": 35,
+      "historical_sourceFingerprint_manifest_dirty_now_preserved": true
+    },
+    "protections": {
+      "code_edits": 0,
+      "ssot_master_coordination_progress_edits": 0,
+      "commits": 0,
+      "pushes": 0,
+      "vm_db_service_mutations": 0,
+      "mainnet_transactions": 0
+    },
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  },
   "pkg165_t8_reanchor_2026_12_30": {
     "task_id": "PKG165-T8-DOCS-SSOT-INDEX",
     "executed_at_utc": "2026-12-30T11:36:46+00:00",

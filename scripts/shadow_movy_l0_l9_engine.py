@@ -57,9 +57,34 @@ RUNS_DIR = os.path.join(ENGINE_WORKDIR, "runs")
 TARGETS_DIR = resolve_move_targets_dir(_REPO_ROOT_ENGINE)
 
 _DEFAULT_IPC_RAMFS = os.path.join(os.path.sep, "dev", "shm", "shadow_ipc")
-SHM_DIR = os.environ.get("SHADOW_IPC_DIR") or os.environ.get("SHADOW_IPC_ROOT") or (
-    _DEFAULT_IPC_RAMFS if os.path.isdir(os.path.join(os.path.sep, "dev", "shm")) else os.path.join(ENGINE_WORKDIR, "shm_ipc")
-)
+
+
+def _resolve_local_runtime_ipc_root() -> str:
+    """Canonical local-runtime IPC root shared with racer/orchestrator (CR-SMT-QUEUE-R3).
+
+    `<data_root>/shm_ipc` is exactly the racer's local fallback grounded-queue root, so
+    grounded `.smt2` theorems produced by this engine stay discoverable without env
+    overrides; VM behavior is unchanged (env / `/dev/shm` tiers take precedence).
+    """
+    return os.path.join(_DEFAULT_DATA_ROOT, "shm_ipc")
+
+
+def _resolve_engine_ipc_dir(*, has_ramfs: Optional[bool] = None) -> str:
+    """Resolve the engine IPC root: SHADOW_IPC_DIR -> SHADOW_IPC_ROOT -> SHM ramfs -> local runtime root."""
+    env_dir = os.environ.get("SHADOW_IPC_DIR") or os.environ.get("SHADOW_IPC_ROOT")
+    if env_dir:
+        return env_dir
+    ramfs_present = (
+        has_ramfs
+        if has_ramfs is not None
+        else os.path.isdir(os.path.join(os.path.sep, "dev", "shm"))
+    )
+    if ramfs_present:
+        return _DEFAULT_IPC_RAMFS
+    return _resolve_local_runtime_ipc_root()
+
+
+SHM_DIR = _resolve_engine_ipc_dir()
 MOVY_STATUS_JSON = os.path.join(SHM_DIR, "movy_l0_l9_status.json")
 KUZU_SUMMARY_JSON = os.path.join(SHM_DIR, "kuzu_l2_summary.json")
 KUZU_W1_W10_INDEX_JSON = os.path.join(SHM_DIR, "kuzu_l2_w1_w10_index.json")

@@ -10,10 +10,12 @@
 #   1. apt-Basis (build-essential, libssl-dev, libclang-dev, clang, cmake,
 #      graphviz [optionales dot fuer analysis-PDFs], python3.12 + venv + dev)
 #   2. Rust stable via rustup (minimal profile)
-#   3. Python-3.12-venv /srv/shadow/venvs/shadow mit .[graph,test]
+#   3. Python-3.12-venv /srv/shadow/prod/venv (ERSIN5-CANONICAL-ROOT-DEPLOY
+#      2026-12-31: EIN kanonischer Root /srv/shadow/prod) mit .[graph,test]
 #      (gebaut aus einer Kopie von pyproject.toml + src/ unter
-#      /srv/shadow/build/pkg162-ersin5/py-pkg, damit der hashverifizierte
-#      Staging-Tree nicht durch Build-Artefakte veraendert wird)
+#      /srv/shadow/build/pkg162-ersin5/py-pkg, damit der kanonische
+#      Repo-Checkout nicht durch Build-Artefakte veraendert wird;
+#      /srv/shadow/venvs/shadow bleibt NUR Kompatibilitaets-Symlink)
 #   4. Sui CLI mainnet-v1.85.2 (Move-v7-faehig, Katalog-Pin
 #      schemas/framework_capabilities_catalog.json id sui-cli) nach
 #      /usr/local/bin/sui
@@ -42,7 +44,8 @@
 # Schutzregeln: nur VM1; keine anderen Frameworks; kein Produktivstart;
 #   kein Commit/Push/Deploy; keine Mainnet-TX; keine DB-/Graph-Resets;
 #   keine Secrets in Logs; fremde Dateien werden bewahrt (alle Writes nur in
-#   eigene neue Pfade: /srv/shadow/{build,tools,runs}, venv, /usr/local/bin,
+#   eigene neue Pfade: /srv/shadow/{build,tools}, /srv/shadow/prod/{venv,runtime},
+#   /usr/local/bin,
 #   apt-Pakete, target/ Build-Artefakte im movy-Workspace);
 #   F-27/F-28; E2=0/E3=0; full_loop_accepted=false.
 #
@@ -55,16 +58,23 @@
 # =============================================================================
 set -euo pipefail
 
-REPO="/srv/shadow/staging/pkg162-ersin5-20261229/repo"
+# ERSIN5-CANONICAL-ROOT-DEPLOY 2026-12-31: EIN kanonischer Root SHADOW_ROOT.
+SHADOW_ROOT="/srv/shadow/prod"
+REPO="${SHADOW_ROOT}/repo"
 MOVY_DIR="${REPO}/external_frameworks/movy"
-VENV_DIR="/srv/shadow/venvs/shadow"
+VENV_DIR="${SHADOW_ROOT}/venv"
+VENV_COMPAT_LINK="/srv/shadow/venvs/shadow"
 PYBUILD_DIR="/srv/shadow/build/pkg162-ersin5/py-pkg"
 SUI_TAG="mainnet-v1.85.2"
 SUI_TOOLS_DIR="/srv/shadow/tools/sui"
-RUN_ROOT="/srv/shadow/runs/ersin5-vm1-movy-20261229"
+# Kanonische Runtime-Receipts (historische PKG162-Receipts bleiben bewahrt unter
+# /srv/shadow/runs/ersin5-vm1-movy-20261229).
+RUN_ROOT="${SHADOW_ROOT}/runtime/ersin5-vm1-movy"
 NATIVE_DIR="${RUN_ROOT}/native"
 MOVY_BUILD_JOBS="${MOVY_BUILD_JOBS:-8}"
-MOVY_CARGO_LOCK_SHA_EXPECTED="a8e047243aaad1547aced29dfc5f66855c7c15b56045594046d84d974925f285"
+# Gemessen 2026-12-31 per E1 SSH-Readback (shadow-lead-dev) auf shadow-vm2:
+# sha256sum /srv/shadow/prod/repo/external_frameworks/movy/Cargo.lock @ b872f582.
+MOVY_CARGO_LOCK_SHA_EXPECTED="c6c4b9e08f8a83815d6650df82905bc624d1557acbb26f8f8a79c4e1e6f33a92"
 SUI_ASSET_FALLBACK="https://github.com/MystenLabs/sui/releases/download/${SUI_TAG}/sui-${SUI_TAG}-ubuntu-x86_64.tgz"
 RUN_NATIVE_CHECK=0
 if [ "${1:-}" = "--native-check" ]; then RUN_NATIVE_CHECK=1; fi
@@ -77,7 +87,7 @@ die() { log "FATAL: $*"; exit 1; }
 log "PHASE 0 preflight"
 [ "$(hostname)" = "shadow-vm1" ] || die "wrong host: $(hostname)"
 [ "$(id -un)" = "azureuser" ] || die "wrong user: $(id -un)"
-[ -f "${REPO}/pyproject.toml" ] || die "staging repo missing: ${REPO}"
+[[ -f "${REPO}/pyproject.toml" ]] || die "canonical repo missing: ${REPO}"
 [ -f "${MOVY_DIR}/Cargo.toml" ] || die "movy workspace missing: ${MOVY_DIR}"
 [ -f "${MOVY_DIR}/Cargo.lock" ] || die "movy Cargo.lock missing"
 LOCK_SHA="$(sha "${MOVY_DIR}/Cargo.lock")"
@@ -132,7 +142,7 @@ log "cargo: $(cargo --version)"
 log "rustup: $(rustup --version 2>/dev/null | head -1 || echo n/a)"
 
 # --- Phase 3: Python-3.12-venv mit .[graph,test] -----------------------------
-log "PHASE 3 python venv /srv/shadow/venvs/shadow"
+log "PHASE 3 python venv ${VENV_DIR} (kanonisch; ${VENV_COMPAT_LINK} nur Kompatibilitaets-Symlink)"
 if [ -x "${VENV_DIR}/bin/python" ] \
    && "${VENV_DIR}/bin/pip" show sui-shadow-audit-workflow >/dev/null 2>&1; then
   log "SKIP venv (sui-shadow-audit-workflow bereits installiert)"
@@ -180,6 +190,40 @@ if "${VENV_DIR}/bin/sui-audit-workflow" --help >/dev/null 2>&1; then
   log "sui-audit-workflow --help rc=0"
 else
   die "sui-audit-workflow --help fehlgeschlagen"
+fi
+
+# --- Phase 3b: Kompatibilitaets-Symlink /srv/shadow/venvs/shadow ------------
+# ERSIN5-CANONICAL-ROOT-DEPLOY: ${VENV_DIR} ist der EINE kanonische Venv-Pfad.
+# /srv/shadow/venvs/shadow bleibt NUR als Migrationssymlink erhalten und ist
+# nie ein zweiter kanonischer Root (verbindliche Owner-Regel 2026-12-31).
+log "PHASE 3b venv compat symlink ${VENV_COMPAT_LINK} -> ${VENV_DIR}"
+# CodeRabbit-Finding 4 (2026-12-31): Legacy-Venv nur verschieben/symlinken, wenn
+# das kanonische ${VENV_DIR}/bin/python ausfuehrbar UND nutzbar ist; sonst
+# Legacy unveraendert lassen + ehrlicher Skip (kein Gate-Abbruch).
+if [[ -x "${VENV_DIR}/bin/python" ]] && "${VENV_DIR}/bin/python" -c 'import sys; sys.exit(0)' >/dev/null 2>&1; then
+  if [[ -L "${VENV_COMPAT_LINK}" ]]; then
+    cur_target="$(readlink "${VENV_COMPAT_LINK}")"
+    if [[ "${cur_target}" != "${VENV_DIR}" ]]; then
+      die "compat symlink ${VENV_COMPAT_LINK} zeigt auf ${cur_target}, erwartet ${VENV_DIR}"
+    fi
+    log "SKIP compat symlink (bereits korrekt)"
+  elif [[ -d "${VENV_COMPAT_LINK}" ]]; then
+    legacy_backup="${SHADOW_ROOT}/backups/legacy-venvs-shadow-$(date -u +%Y%m%dT%H%M%SZ)"
+    mkdir -p "${legacy_backup}"
+    mv "${VENV_COMPAT_LINK}" "${legacy_backup}/shadow"
+    ln -s "${VENV_DIR}" "${VENV_COMPAT_LINK}"
+    log "legacy venv-dir nach ${legacy_backup}/shadow verschoben; compat symlink gesetzt"
+  elif [[ -e "${VENV_COMPAT_LINK}" ]]; then
+    die "unerwarteter Dateityp: ${VENV_COMPAT_LINK} ist weder Symlink noch Verzeichnis"
+  else
+    mkdir -p "$(dirname "${VENV_COMPAT_LINK}")"
+    ln -s "${VENV_DIR}" "${VENV_COMPAT_LINK}"
+    log "compat symlink neu erstellt"
+  fi
+  [[ -L "${VENV_COMPAT_LINK}" && "$(readlink "${VENV_COMPAT_LINK}")" = "${VENV_DIR}" ]] \
+    || die "compat symlink verification fehlgeschlagen (${VENV_COMPAT_LINK})"
+else
+  log "SKIP compat symlink (kanonischer Venv ${VENV_DIR}/bin/python noch nicht ausfuehrbar/nutzbar; Legacy-Venv ${VENV_COMPAT_LINK} bleibt unveraendert - ehrlicher Skip, kein Gate-Abbruch)"
 fi
 
 # --- Phase 4: Sui CLI mainnet-v1.85.2 ----------------------------------------
@@ -361,7 +405,7 @@ fi
 # --- Gesamt-Summary ----------------------------------------------------------
 log "================ SUMMARY ================"
 log "host=$(hostname) user=$(id -un)"
-log "repo=${REPO} (kein .git; Quellstand 56d5a0b3 + Overlay via Bundle/Manifest)"
+log "repo=${REPO} (kanonischer Root; HEAD=$(git -C "${REPO}" rev-parse HEAD 2>/dev/null || echo NO_GIT_READBACK))"
 log "rustc=$(rustc --version | awk '{print $2}') cargo=$(cargo --version | awk '{print $2}')"
 log "venv_python=$("${VENV_DIR}/bin/python" --version 2>&1 | awk '{print $2}')"
 log "sui=$(/usr/local/bin/sui --version 2>&1 | head -1)"

@@ -1,0 +1,35 @@
+[Unit]
+Description=SHADOW Ersin5 VM2 observation import and assignments to VM1
+# leontief_ucb_loop.py is the sole writer owner; it invokes the same
+# multi-graph daemon internally and also refreshes measured inputs.
+After=network-online.target shadow-leontief-ucb-loop.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=azureuser
+Group=azureuser
+# Productive peer transfer over the PRIVATE VNet with the dedicated
+# cross-node service identity (IdentitiesOnly, BatchMode): shadow-vm1
+# azureuser@10.41.1.4 via /home/azureuser/.ssh/shadow_cross_node_ed25519.
+# IMDS requires shadow-vm2. Public VM addresses are reserved for external
+# reads and are never used by this transport.
+EnvironmentFile=-/srv/shadow/prod/shadow-env
+Environment=SHADOW_DATA_ROOT=/srv/shadow/prod
+Environment=SHADOW_IPC_DIR=/srv/shadow/prod/ipc
+Environment=SHADOW_MEMORY_DIR=/srv/shadow/prod/data/memory
+Environment=SHADOW_AZURE_SSH_KEY=/home/azureuser/.ssh/shadow_cross_node_ed25519
+Environment=PYTHONPATH=/srv/shadow/prod/repo/src:/srv/shadow/prod/repo
+Environment=PYTHONDONTWRITEBYTECODE=1
+WorkingDirectory=/srv/shadow/prod/repo
+ExecStart=/srv/shadow/prod/venv/bin/python3 /srv/shadow/prod/repo/scripts/ops/sync_jetson_leontief_cross_node.py --production-evidence-transport vm2 --ssh-connect-timeout 15
+# Safety net: the transport itself already drains freshly imported VM1 rows
+# through the existing bounded VM2 graph/Leontief chain (limit 32) right
+# after the successful import and BEFORE the assignment export, so an
+# unverified generation can never leave imported rows hanging. ExecStartPost
+# keeps one bounded catch-up pass for leftovers.
+ExecStartPost=/srv/shadow/prod/venv/bin/python3 /srv/shadow/prod/repo/scripts/ops/shadow_control_channel_bridge.py --drain-observation-events --ipc-dir /srv/shadow/prod/ipc --observation-memory-dir /srv/shadow/prod/data/memory
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target

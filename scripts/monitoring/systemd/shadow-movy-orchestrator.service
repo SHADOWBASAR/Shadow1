@@ -1,6 +1,6 @@
 [Unit]
 Description=SHADOW Movy Orchestrator (10 Subcommands, VM1 azure_primary_multirole)
-After=network-online.target shadow-rust-controller.service
+After=network-online.target shadow-movy-fork-9002.service shadow-rust-controller.service
 Wants=network-online.target
 
 [Service]
@@ -12,9 +12,14 @@ Group=azureuser
 EnvironmentFile=-/srv/shadow/prod/shadow-env
 Environment=SHADOW_DATA_ROOT=/srv/shadow/prod
 Environment=SHADOW_IPC_DIR=/srv/shadow/prod/ipc
+# ERSIN5-CANONICAL-ROOT-DEPLOY 2026-12-31 (Finding 5): SHADOW_MOVY_RPC und
+# MOVY_SUI_RPC_URL konsistent auf den lokalen Movy-Fork 127.0.0.1:9002
+# (dedizierte Unit shadow-movy-fork-9002.service; KEIN PARALLAX, keine
+# VM2-Umleitung; oeffentlicher Read-Zugriff bleibt davon getrennt).
+Environment=SHADOW_MOVY_RPC=http://127.0.0.1:9002
 Environment=MOVY_SUI_RPC_URL=http://127.0.0.1:9002
 WorkingDirectory=/srv/shadow/prod/repo
-ExecStart=/srv/shadow/venvs/shadow/bin/python3 /srv/shadow/prod/repo/scripts/movy_dual_solver_sync_orchestrator.py
+ExecStart=/srv/shadow/prod/venv/bin/python3 /srv/shadow/prod/repo/scripts/movy_dual_solver_sync_orchestrator.py --daemon
 KillMode=control-group
 TimeoutStopSec=30
 Restart=on-failure

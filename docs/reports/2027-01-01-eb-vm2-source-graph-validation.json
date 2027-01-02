@@ -1,0 +1,423 @@
+{
+  "schema": "shadow.g0.graph-data-manifest.validation.v1",
+  "manifest": "C:\\Users\\User\\Desktop\\Shadow1-g0-freeze-20261230\\docs\\reports\\2026-12-30-g0-graph-data-manifest.json",
+  "vm": "eb",
+  "target": "20.228.191.66",
+  "read_only": true,
+  "summary": {
+    "total": 33,
+    "counts": {
+      "PASS": 21,
+      "DRIFT": 9,
+      "EXPECTED_ABSENT": 2,
+      "FAIL": 1
+    },
+    "all_ok": false
+  },
+  "results": [
+    {
+      "id": "path:/srv/shadow/prod/data/memory",
+      "kind": "path",
+      "status": "PASS",
+      "expected": "exists",
+      "actual": "present",
+      "detail": "/srv/shadow/prod/data/memory"
+    },
+    {
+      "id": "path:/srv/shadow/prod/repo/data/memory",
+      "kind": "path",
+      "status": "PASS",
+      "expected": "exists",
+      "actual": "present",
+      "detail": "/srv/shadow/prod/repo/data/memory"
+    },
+    {
+      "id": "path:/srv/shadow/prod/repo/data/corpus",
+      "kind": "path",
+      "status": "PASS",
+      "expected": "exists",
+      "actual": "present",
+      "detail": "/srv/shadow/prod/repo/data/corpus"
+    },
+    {
+      "id": "file:ladybug_cpg_v27.lbug",
+      "kind": "file",
+      "status": "PASS",
+      "expected": {
+        "sha256": "1abf2807efe9bd58b17684a5c6924bafe7ef782bc2ee9db4fcb10c4c29f0c76e",
+        "size": 676769792
+      },
+      "actual": {
+        "sha256": "1abf2807efe9bd58b17684a5c6924bafe7ef782bc2ee9db4fcb10c4c29f0c76e",
+        "size": 676769792
+      },
+      "detail": "/srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug"
+    },
+    {
+      "id": "file:lbug_l2_w1_w10.arrow",
+      "kind": "file",
+      "status": "DRIFT",
+      "expected": {
+        "sha256": "6b5838ba4b5650cb62cbc63bd31ca7234aad7e5eebe48cce373f4cad7b14ba54"
+      },
+      "actual": {
+        "sha256": "ac540588f135623edbc216751946374a24cd98736c7d19fa5ee37886bd9b6316"
+      },
+      "detail": "/srv/shadow/prod/data/memory/lbug_l2_w1_w10.arrow (volatile live artifact)"
+    },
+    {
+      "id": "file:kuzu_l2_w1_w10.arrow",
+      "kind": "file",
+      "status": "DRIFT",
+      "expected": {
+        "sha256": "6b5838ba4b5650cb62cbc63bd31ca7234aad7e5eebe48cce373f4cad7b14ba54"
+      },
+      "actual": {
+        "sha256": "ac540588f135623edbc216751946374a24cd98736c7d19fa5ee37886bd9b6316"
+      },
+      "detail": "/srv/shadow/prod/data/memory/kuzu_l2_w1_w10.arrow (volatile live artifact)"
+    },
+    {
+      "id": "file:helix_graph_vector.sqlite3",
+      "kind": "file",
+      "status": "DRIFT",
+      "expected": {
+        "sha256": "5fb0f15b80ce672a4897dfc4db39db018be7c19305274371aa06ac16a51ecd99"
+      },
+      "actual": {
+        "sha256": "5958fb5f7d9c65b4bb7a2d113c82bb880d7f7ef1cda2a98442813eb8971e44f1"
+      },
+      "detail": "/srv/shadow/prod/data/memory/helix_graph_vector.sqlite3 (volatile live artifact)"
+    },
+    {
+      "id": "file:graphnosis.gai",
+      "kind": "file",
+      "status": "DRIFT",
+      "expected": {
+        "size": 184685
+      },
+      "actual": {
+        "size": 184684
+      },
+      "detail": "/srv/shadow/prod/data/memory/graphnosis.gai (volatile live artifact)"
+    },
+    {
+      "id": "file:dual_graph_projection_stream.arrow",
+      "kind": "file",
+      "status": "PASS",
+      "expected": {
+        "sha256": "d5e29f3f842a0830d5293dce4a32bd317def7160ded826cfc7027d44bf440d69",
+        "size": 26936
+      },
+      "actual": {
+        "sha256": "d5e29f3f842a0830d5293dce4a32bd317def7160ded826cfc7027d44bf440d69",
+        "size": 26936
+      },
+      "detail": "/srv/shadow/prod/data/memory/dual_graph_projection_stream.arrow"
+    },
+    {
+      "id": "file:dual_graph_state.json",
+      "kind": "file",
+      "status": "PASS",
+      "expected": {
+        "sha256": "04e57833c91a915c2d4a2aa66cf014f39e87cfdd29d10dafa08a6660747e599a",
+        "size": 89263
+      },
+      "actual": {
+        "sha256": "04e57833c91a915c2d4a2aa66cf014f39e87cfdd29d10dafa08a6660747e599a",
+        "size": 89263
+      },
+      "detail": "/srv/shadow/prod/data/memory/dual_graph_state.json"
+    },
+    {
+      "id": "file:puma_rules.arrow",
+      "kind": "file",
+      "status": "PASS",
+      "expected": {
+        "sha256": "170cd453e19846826504805ce7a1635e71f0a6e56a7557425962866ddcb22033",
+        "size": 2856
+      },
+      "actual": {
+        "sha256": "170cd453e19846826504805ce7a1635e71f0a6e56a7557425962866ddcb22033",
+        "size": 2856
+      },
+      "detail": "/srv/shadow/prod/data/memory/puma_rules.arrow"
+    },
+    {
+      "id": "file:move_rules.metta",
+      "kind": "file",
+      "status": "PASS",
+      "expected": {
+        "sha256": "d10e30384db36c831bd4142afe10bbc019142daedea38520a6773f7b79506faf",
+        "size": 4675
+      },
+      "actual": {
+        "sha256": "d10e30384db36c831bd4142afe10bbc019142daedea38520a6773f7b79506faf",
+        "size": 4675
+      },
+      "detail": "/srv/shadow/prod/data/memory/move_rules.metta"
+    },
+    {
+      "id": "file:leontief_atlas_priors.arrow",
+      "kind": "file",
+      "status": "DRIFT",
+      "expected": {
+        "size": 70930
+      },
+      "actual": {
+        "size": 64690
+      },
+      "detail": "/srv/shadow/prod/data/memory/leontief_atlas_priors.arrow (volatile live artifact)"
+    },
+    {
+      "id": "file:leontief_atlas_priors.json",
+      "kind": "file",
+      "status": "DRIFT",
+      "expected": {
+        "sha256": "f8093fb983c893e1583ea44dfae73728c028a3ccf64cfdd84913678318111e9c"
+      },
+      "actual": {
+        "sha256": "b8d9b162d38d7445f3e014d93802d8f96837aa7b4aa652183dee60caf4e514a3"
+      },
+      "detail": "/srv/shadow/prod/data/memory/leontief_atlas_priors.json (volatile live artifact)"
+    },
+    {
+      "id": "file:leontief_atlas_priors.sbf",
+      "kind": "file",
+      "status": "DRIFT",
+      "expected": {
+        "sha256": "da5e8d273b51b689d0b4917a940ab9236a1de5eafc514db64896a0e998b0e68a"
+      },
+      "actual": {
+        "sha256": "aad3d7d39b542d287333ab29e8607274bb3cf45e3f781b03a09036a1c93972a0"
+      },
+      "detail": "/srv/shadow/prod/data/memory/leontief_atlas_priors.sbf (volatile live artifact)"
+    },
+    {
+      "id": "file:shadow_pgq_csr.sqlite3",
+      "kind": "file",
+      "status": "DRIFT",
+      "expected": {
+        "size": 3436544
+      },
+      "actual": {
+        "size": 14520320
+      },
+      "detail": "/srv/shadow/prod/data/memory/shadow_pgq_csr.sqlite3 (volatile live artifact)"
+    },
+    {
+      "id": "file:streaming_telemetry.arrow",
+      "kind": "file",
+      "status": "DRIFT",
+      "expected": {
+        "sha256": "7a40b349b1f52b04b2bedbfb64212fe5b35719290c50440e53491317f3fdae9e"
+      },
+      "actual": {
+        "sha256": "65881322fa11e667e549c0f72c88fafd3528d108ccf8a5cf93603aec7c56dccf"
+      },
+      "detail": "/srv/shadow/prod/data/memory/streaming_telemetry.arrow (volatile live artifact)"
+    },
+    {
+      "id": "file:asi_arch_memory.db",
+      "kind": "file",
+      "status": "EXPECTED_ABSENT",
+      "expected": "present=false (eb)",
+      "actual": "absent",
+      "detail": "Sophia III small live SQLite (distinct from repo copy)"
+    },
+    {
+      "id": "corpus:sha",
+      "kind": "corpus",
+      "status": "PASS",
+      "expected": "74a5af2915382a84929918729b914031da23d045c86e8fe28adac5c3730f4759",
+      "actual": "74a5af2915382a84929918729b914031da23d045c86e8fe28adac5c3730f4759",
+      "detail": "/srv/shadow/prod/repo/data/corpus/function_defect_eval_space_373740.jsonl.gz"
+    },
+    {
+      "id": "corpus:lines",
+      "kind": "corpus",
+      "status": "PASS",
+      "expected": 373740,
+      "actual": 373740,
+      "detail": "/srv/shadow/prod/repo/data/corpus/function_defect_eval_space_373740.jsonl.gz"
+    },
+    {
+      "id": "arrow:lbug_l2_w1_w10.arrow:schema",
+      "kind": "arrow",
+      "status": "PASS",
+      "expected": [
+        "target",
+        "module",
+        "protocol",
+        "defect_class",
+        "w_predicate",
+        "pattern_id",
+        "category",
+        "title",
+        "relation_hint"
+      ],
+      "actual": [
+        "target",
+        "module",
+        "protocol",
+        "defect_class",
+        "w_predicate",
+        "pattern_id",
+        "category",
+        "title",
+        "relation_hint"
+      ],
+      "detail": "/srv/shadow/prod/data/memory/lbug_l2_w1_w10.arrow"
+    },
+    {
+      "id": "arrow:lbug_l2_w1_w10.arrow",
+      "kind": "arrow",
+      "status": "PASS",
+      "expected": 164,
+      "actual": 164,
+      "detail": "/srv/shadow/prod/data/memory/lbug_l2_w1_w10.arrow"
+    },
+    {
+      "id": "arrow:kuzu_l2_w1_w10.arrow:schema",
+      "kind": "arrow",
+      "status": "PASS",
+      "expected": [
+        "target",
+        "module",
+        "protocol",
+        "defect_class",
+        "w_predicate",
+        "pattern_id",
+        "category",
+        "title",
+        "relation_hint"
+      ],
+      "actual": [
+        "target",
+        "module",
+        "protocol",
+        "defect_class",
+        "w_predicate",
+        "pattern_id",
+        "category",
+        "title",
+        "relation_hint"
+      ],
+      "detail": "/srv/shadow/prod/data/memory/kuzu_l2_w1_w10.arrow"
+    },
+    {
+      "id": "arrow:kuzu_l2_w1_w10.arrow",
+      "kind": "arrow",
+      "status": "PASS",
+      "expected": 164,
+      "actual": 164,
+      "detail": "/srv/shadow/prod/data/memory/kuzu_l2_w1_w10.arrow"
+    },
+    {
+      "id": "arrow:dual_graph_projection_stream.arrow:schema",
+      "kind": "arrow",
+      "status": "PASS",
+      "expected": [
+        "node_id",
+        "graph_plane",
+        "node_label",
+        "protocol_name",
+        "channel",
+        "title"
+      ],
+      "actual": [
+        "node_id",
+        "graph_plane",
+        "node_label",
+        "protocol_name",
+        "channel",
+        "title"
+      ],
+      "detail": "/srv/shadow/prod/data/memory/dual_graph_projection_stream.arrow"
+    },
+    {
+      "id": "arrow:dual_graph_projection_stream.arrow",
+      "kind": "arrow",
+      "status": "PASS",
+      "expected": 212,
+      "actual": 212,
+      "detail": "/srv/shadow/prod/data/memory/dual_graph_projection_stream.arrow"
+    },
+    {
+      "id": "arrow:puma_rules.arrow:schema",
+      "kind": "arrow",
+      "status": "PASS",
+      "expected": [
+        "rule_id",
+        "rule_name",
+        "target_defect_class",
+        "ability_constraint",
+        "linearity_requirement",
+        "description"
+      ],
+      "actual": [
+        "rule_id",
+        "rule_name",
+        "target_defect_class",
+        "ability_constraint",
+        "linearity_requirement",
+        "description"
+      ],
+      "detail": "/srv/shadow/prod/data/memory/puma_rules.arrow"
+    },
+    {
+      "id": "arrow:puma_rules.arrow",
+      "kind": "arrow",
+      "status": "PASS",
+      "expected": 10,
+      "actual": 10,
+      "detail": "/srv/shadow/prod/data/memory/puma_rules.arrow"
+    },
+    {
+      "id": "arrow:leontief_atlas_priors.arrow",
+      "kind": "arrow",
+      "status": "PASS",
+      "expected": 36,
+      "actual": 36,
+      "detail": "/srv/shadow/prod/data/memory/leontief_atlas_priors.arrow"
+    },
+    {
+      "id": "arrow:streaming_telemetry.arrow",
+      "kind": "arrow",
+      "status": "PASS",
+      "expected": 3,
+      "actual": 3,
+      "detail": "/srv/shadow/prod/data/memory/streaming_telemetry.arrow"
+    },
+    {
+      "id": "arrow:W11_separate_predicate",
+      "kind": "arrow",
+      "status": "EXPECTED_ABSENT",
+      "expected": "W11 absent",
+      "actual": "absent",
+      "detail": "labels=W10_UPGRADE_STORAGE_MISMATCH,W1_CAPABILITY_ACCESS,W1_UNCHECKED_SHARED_OBJECT,W2_VERSION_GUARD,W3_ORACLE_BOUNDARY,W4_LAG_WINDOW_BREAKER,W5_CAPABILITY_OWNERSHIP,W6_CAPABILITY_LEAK,W7_PRECISION_ARITHMETIC,W8_REENTRANCY_HOT_POTATO,W8_STATIC_INVARIANT,W9_STALE_TAINT_FLOW"
+    },
+    {
+      "id": "generation:write",
+      "kind": "generation",
+      "status": "PASS",
+      "expected": 5,
+      "actual": 5,
+      "detail": "/srv/shadow/prod/data/memory/ladybug_cpg_v27.write.generation"
+    },
+    {
+      "id": "generation:jetson_receipt",
+      "kind": "generation",
+      "status": "FAIL",
+      "expected": {
+        "generation": 1798666784,
+        "generation_id": "gen-341905794-9237d89e52ae7f3d"
+      },
+      "actual": {
+        "generation": 1798717604,
+        "generation_id": "gen-341905794-255c6bb492eb4ad1"
+      },
+      "detail": "receipt generation does not match the selected VM manifest generation; receipt generation_id does not match the selected VM manifest generation_id; /srv/shadow/prod/data/memory/jetson_latest/jetson_delivery_receipt.json"
+    }
+  ]
+}

@@ -1,0 +1,224 @@
+{
+  "schema": "shadow.live-e2-uq32-parallax-r1.v1",
+  "task_id": "LIVE-E2-UQ32-PARALLAX-R1",
+  "generated_at_utc": "2027-01-01T21:45:21.329Z",
+  "agent": "shadow-framework-engineer",
+  "requester": "agent:shadow-coordinator:main",
+  "target_host": "azureuser@20.84.49.17 (shadow-vm2)",
+  "repo_revision": {
+    "vm2_deployed": "300fed496c770d0d218df5afe4a0f7a61c757ff7",
+    "local_worktree_head": "8149e75c8671156eb037bdfd95bece5201c32b4e",
+    "local_worktree_dirty_preexisting": true
+  },
+  "scope": {
+    "unpatched_endpoint": "127.0.0.1:9002",
+    "patched_endpoint": "127.0.0.1:9006",
+    "mainnet_transaction_count": 0,
+    "service_restarts": 0,
+    "db_or_graph_writes": 0,
+    "db_or_graph_resets": 0,
+    "destructive_operations": 0,
+    "mocks_or_synthetic_witnesses": 0,
+    "new_helper_or_test": null,
+    "report_only": "docs/reports/2027-01-01-live-e2-uq32-parallax-r1.json"
+  },
+  "candidate": {
+    "candidate_id": "XFW-leontief-ucb-loop-shadow-vm2-move_stdlib-uq32_32-from_quotient-8a91c629",
+    "queue_id": 15,
+    "target": "0x1::uq32_32::from_quotient(u64,u64)",
+    "queue_package_digest": "8a91c62940240a85",
+    "queue_checkpoint": 341905794,
+    "queue_status": "FALSIFIED",
+    "queue_evidence_tier": "E1",
+    "queue_non_vacuous_verified": 0,
+    "queue_patched_control_executed": 0,
+    "queue_verifier_signoff": 0,
+    "current_witness": {
+      "run_id": "smt-race-1798839573900161576-651061",
+      "model": {
+        "numerator": 2,
+        "denominator": 11
+      },
+      "predicate": "UQ64_QUOTIENT_TOO_SMALL_ABORT",
+      "prover": "sui-prover/Boogie counterexample",
+      "solver_results": {
+        "z3": "SAT",
+        "cvc5": "SAT",
+        "bitwuzla": "UNKNOWN"
+      },
+      "independent_witness_families": [
+        "smt"
+      ],
+      "non_vacuous_state": "UNCHECKED",
+      "ipc_smt_witnesses_matching_rows": 0,
+      "admission_note": "The deployed PARALLAX verifier admits queue rows only in its eligible states and SAT rows only with CONFIRMED_NON_VACUOUS; this lead satisfies neither admission path."
+    },
+    "reused_real_move_vm_evidence": {
+      "model": {
+        "numerator": 2,
+        "denominator": 14
+      },
+      "package_id": "0x0000000000000000000000000000000000000000000000000000000000000001",
+      "module": "uq32_32",
+      "function": "from_quotient",
+      "pure_args_le": [
+        "0200000000000000",
+        "0e00000000000000"
+      ],
+      "transaction_digest": "FyaqCda3eExQjaV1Nphdf7jpp93gRD46oZWUByWbiDvW",
+      "execution_status": "Success",
+      "abort_observed": false,
+      "decision": "FALSE_POSITIVE_NOT_REPRODUCIBLE_ON_MOVE_VM",
+      "note": "Prior completed local-:9002 execution reused as context; it was not rerun and is not a new result in this task."
+    },
+    "current_execution_status": "NOT_RUN_FAIL_CLOSED",
+    "current_ptb_bcs": null,
+    "current_transaction_digest": null
+  },
+  "patched_control": {
+    "control_id": null,
+    "attestation_id": "wp4.parallax_9006_patch_attestation.v1",
+    "attestation_path": "/srv/shadow/prod/ipc/parallax_9006_patch_attestation.json",
+    "attestation_target_pkg_id": "0xdfaadf86be9af246900d1e3f3b996cf549e7948e662a9977bdd7646d8fa3a778",
+    "attested_patched_pkg_id": "0xed59b371104c77384e6dd97db0aeabe7e0c6e7987f0f230a003ea07d489fd517",
+    "upgrade_cap_id": "0x8b5a4ead8a5c539ba830662131193d39f0596e5b2230314af2dff5ab85a67449",
+    "attestation_checkpoint_9002": 341905801,
+    "attestation_checkpoint_9006": 341905804,
+    "e2_gate_eligible": false,
+    "expected_patch_digest": null,
+    "compiled_patch": null,
+    "execution_scope": "local_grpc_get_object_only",
+    "live_get_package": {
+      "grpc_code": "NotFound",
+      "grpcurl_exit_code": 69
+    },
+    "target_binding": "NOT_UQ32",
+    "status": "BLOCKED_NOT_RUN",
+    "precise_blocker": "GetPackage(0xed59b371104c77384e6dd97db0aeabe7e0c6e7987f0f230a003ea07d489fd517) on 127.0.0.1:9006 returned NotFound. The attestation targets a different package than 0x1::uq32_32 and has e2_gate_eligible=false, expected_patch_digest=null, compiled_patch=null, and checkpoint_match=false. No genuinely distinct UQ32 patched control was present in the inspected deployed artifacts.",
+    "current_control_ptb_bcs": null,
+    "current_control_transaction_digest": null
+  },
+  "live_identity_readback": {
+    "unpatched": {
+      "checkpoint_sequence_number": 341905794,
+      "checkpoint_digest": "GbsmkGwaJFBfaqzNr71cDke2bXRGLqM7UgfRQeGS5MUU",
+      "epoch": 1302,
+      "package_storage_id": "0x0000000000000000000000000000000000000000000000000000000000000001",
+      "package_original_id": "0x0000000000000000000000000000000000000000000000000000000000000001",
+      "package_version": 25,
+      "get_function": {
+        "name": "from_quotient",
+        "visibility": "PUBLIC",
+        "parameters": [
+          "U64",
+          "U64"
+        ],
+        "return_type": "0x1::uq32_32::UQ32_32",
+        "exit_code": 0
+      }
+    },
+    "patched": {
+      "checkpoint_sequence_number": 341905796,
+      "checkpoint_digest": "FahuzBAEjfmiX8bD7PzKAZdhm6kXcQY9eukSjLfjbVLs",
+      "epoch": 1302,
+      "stdlib_get_function_exit_code": 0,
+      "note": "The presence of the same stdlib function on :9006 is not a patched-control proof."
+    },
+    "checkpoint_identity_matches_attestation": false,
+    "ptb_identity_current": "NOT_CONSTRUCTED_AFTER_FAIL_CLOSED_GATE"
+  },
+  "gates": {
+    "candidate_checkpoint_package_readback": "PASS_READ_ONLY",
+    "candidate_admission": "FAIL_FALSIFIED_AND_NO_CONFIRMED_NON_VACUOUS_SAT_ROW",
+    "non_vacuity": "UNCHECKED",
+    "independent_solver_framework_witnesses": "FAIL_ONLY_ONE_SMT_FAMILY_FOR_CURRENT_WITNESS",
+    "attested_patch_exists_live": "FAIL_NOT_FOUND",
+    "attested_patch_target_binding": "FAIL_NOT_UQ32",
+    "genuinely_distinct_patched_control": "NOT_RUN",
+    "patched_negative_control": "NOT_RUN",
+    "copula_gate_b": "NOT_MEASURED",
+    "financial_effect": "NOT_MEASURED",
+    "financial_effect_usd": null,
+    "full_loop_accepted": false
+  },
+  "commands": [
+    {
+      "command": "/usr/local/bin/sui-fork-real status --json --rpc-addr 127.0.0.1:9002",
+      "exit_code": 0,
+      "result": "epoch=1302 checkpoint=341905794 forked_at=341905794"
+    },
+    {
+      "command": "/usr/local/bin/sui-fork-real status --json --rpc-addr 127.0.0.1:9006",
+      "exit_code": 0,
+      "result": "epoch=1302 checkpoint=341905796 forked_at=341905796"
+    },
+    {
+      "command": "sqlite3 -readonly -json /srv/shadow/prod/ipc/shadow_ipc_bus.sqlite3 \"select * from ipc_validation_queue where instr(job_id,char(117,113,51,50,95,51,50))>0;\"",
+      "exit_code": 0,
+      "result": "queue_id=15 status=FALSIFIED; queue_id=16 unrelated revela_surface PENDING"
+    },
+    {
+      "command": "sqlite3 -readonly -json /srv/shadow/prod/ipc/shadow_ipc_bus.sqlite3 \"select witness_id,property_id,target_module,target_function,package_digest,solver_family,sat_status,bytecode_grounded,non_vacuous_state,length(witness_bcs) as witness_bcs_len,created_at_ms from ipc_smt_witnesses where instr(target_module,char(117,113,51,50,95,51,50))>0;\"",
+      "exit_code": 0,
+      "result": "empty"
+    },
+    {
+      "command": "grpcurl -plaintext -d '{\"package_id\":\"0xed59b371104c77384e6dd97db0aeabe7e0c6e7987f0f230a003ea07d489fd517\"}' 127.0.0.1:9006 sui.rpc.v2.MovePackageService/GetPackage",
+      "exit_code": 69,
+      "result": "Code: NotFound"
+    },
+    {
+      "command": "grpcurl -plaintext -d '{\"package_id\":\"0x0000000000000000000000000000000000000000000000000000000000000001\",\"module_name\":\"uq32_32\",\"name\":\"from_quotient\"}' 127.0.0.1:9002 sui.rpc.v2.MovePackageService/GetFunction",
+      "exit_code": 0,
+      "result": "PUBLIC (U64,U64) -> 0x1::uq32_32::UQ32_32"
+    },
+    {
+      "command": "grpcurl -plaintext -d '{\"package_id\":\"0x0000000000000000000000000000000000000000000000000000000000000001\",\"module_name\":\"uq32_32\",\"name\":\"from_quotient\"}' 127.0.0.1:9006 sui.rpc.v2.MovePackageService/GetFunction",
+      "exit_code": 0,
+      "result": "same stdlib ABI present; not a distinct patched control"
+    },
+    {
+      "command": "grpcurl -plaintext -d '{\"sequence_number\":341905794}' 127.0.0.1:9002 sui.rpc.v2.LedgerService/GetCheckpoint",
+      "exit_code": 0,
+      "result": "digest=GbsmkGwaJFBfaqzNr71cDke2bXRGLqM7UgfRQeGS5MUU"
+    },
+    {
+      "command": "grpcurl -plaintext -d '{\"sequence_number\":341905796}' 127.0.0.1:9006 sui.rpc.v2.LedgerService/GetCheckpoint",
+      "exit_code": 0,
+      "result": "digest=FahuzBAEjfmiX8bD7PzKAZdhm6kXcQY9eukSjLfjbVLs"
+    },
+    {
+      "command": "grpcurl -plaintext -d '{\"package_id\":\"0x0000000000000000000000000000000000000000000000000000000000000001\",\"at_checkpoint\":341905794}' 127.0.0.1:9002 sui.rpc.v2.MovePackageService/GetPackage",
+      "exit_code": 0,
+      "result": "storageId=originalId=0x1 version=25 uq32_32/from_quotient present"
+    },
+    {
+      "command": "python3 /srv/shadow/prod/repo/scripts/ops/verify_e2_ptb_on_parallax_9005.py --help",
+      "exit_code": 0,
+      "result": "existing verifier supports --job-ids, --readonly, --unpatched-rpc, --patched-rpc, --patched-package-id and --upgrade-cap-id; not run for PTB because admission and patched-package gates failed"
+    }
+  ],
+  "artifacts_sha256": {
+    "/srv/shadow/prod/repo/scripts/ops/verify_e2_ptb_on_parallax_9005.py": "1be88559386d8be19347fa5931462e0eca707c8d4e29189e60cd634ed61d284a",
+    "/srv/shadow/prod/runtime/grounded_smt_queue/move_stdlib_uq32_32_from_quotient.smt2": "8d7e82562c30010aa70bc50a068e717db72bbadf3016a6047a9c4ed2c95f9df2",
+    "/srv/shadow/prod/ipc/v7_source_binding/query/ir/uq32_32.json": "3856dbc0f8549e2268060f5e75124e5301f77417e9bd5985fb7ba207599ef483",
+    "/srv/shadow/prod/ipc/disassembled_sources/query/uq32_32.move": "575cb3196814ccce942a5cb4b433740c6a78d576da12734eb8b5928b7f5a36fe",
+    "/srv/shadow/prod/ipc/parallax_9006_patch_attestation.json": "359f19ec147e4771d59e85bfee6f72624caa48b3d71b7fba02ccff41d8003364",
+    "/srv/shadow/prod/runs/ersin5-vm2-production-b872f582/prover/prover-full-20270101T062003Z.json": "1ce60e2e0cdc02a11473864e499c74868c087fe08def0468ec801f5a3f4b50d7",
+    "/srv/shadow/prod/ipc/solver_witnesses.json": "e40337ca978e4cc6969de157b7a8e839b2a6ebaf97a569f4c5a02b31d4158b86",
+    "/srv/shadow/prod/ipc/grounded_false_positive_decisions.json": "a534542ddd58e1b07d975f74ec679d22e9b19a6494bc688b23bb5d02c6c736b4",
+    "/srv/shadow/prod/runs/pkg165-t3-verifiers-20261230/patched_control/uq32_32-call-2-14.log": "43e14e421d263f26e6a7dd6ffdc06d7140502b41e38b01c82d712a45047c5d21"
+  },
+  "evidence_status": {
+    "E1": {
+      "new_accepted": 0,
+      "existing_candidate_status": "FALSIFIED",
+      "existing_real_move_vm_evidence_reused": true
+    },
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "promotion_attempted": false
+  },
+  "conclusion": "Stopped fail-closed before constructing or simulating a new PTB. The only attested patched package is NotFound on live :9006 and is not bound to UQ32; the current UQ32 witness is UNCHECKED for non-vacuity and has no eligible ipc_smt_witnesses row, while the queue candidate is already FALSIFIED. No genuine patched control, independent second witness family, or financial effect was established. No E2/E3 promotion is permissible."
+}

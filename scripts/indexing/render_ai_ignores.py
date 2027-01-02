@@ -93,7 +93,9 @@ def _validate_pattern(raw: str, field: str, *, allow_slash: bool = False) -> str
 
 def load_allowlist(config_path: Path) -> Allowlist:
     raw_bytes = config_path.read_bytes()
-    data = json.loads(raw_bytes.decode("utf-8"))
+    # Git checkouts may use CRLF or LF; bind generated outputs to canonical LF bytes.
+    normalized_bytes = raw_bytes.replace(b"\r\n", b"\n")
+    data = json.loads(normalized_bytes.decode("utf-8"))
     if data.get("schema_version") != 1:
         raise ValueError("index_allowlist.json: unsupported schema_version")
     include = tuple(sorted({_norm(p) for p in data.get("include_dirs", [])}))
@@ -138,7 +140,7 @@ def load_allowlist(config_path: Path) -> Allowlist:
         exclude_dir_name_suffixes=exclude_dir_name_suffixes,
         exclude_file_globs=exclude_file_globs,
         outputs=outputs,
-        sha256=hashlib.sha256(raw_bytes).hexdigest(),
+        sha256=hashlib.sha256(normalized_bytes).hexdigest(),
     )
 
 
@@ -240,7 +242,9 @@ def denied_paths(root: Path, allow: Allowlist) -> tuple[list[str], list[str]]:
 
     visit("")
     existing_k = {_key(d) for d in denied_dirs}
-    for d in allow.exclude_dirs:
+    # CI has a .git directory while linked worktrees have a .git file.
+    # Always emit the root-anchored directory deny so output is stable in both.
+    for d in (*allow.exclude_dirs, ".git"):
         if _key(d) not in existing_k:
             denied_dirs.append(d)
             existing_k.add(_key(d))

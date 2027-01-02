@@ -1,0 +1,175 @@
+{
+  "schema": "shadow.production-readback-812306a3.v1",
+  "task_id": "SSOT-PROD-812306A3",
+  "generated_at_utc": "2027-01-02T01:38:38Z",
+  "status": "COMPLETED_ADDITIVE_SSOT_UPDATE_TRANSPORT_DEFERRED_ACCEPTANCE_AND_CI_OPEN",
+  "agent": "shadow-indexer",
+  "session": "agent:shadow-indexer:subagent:ff72b72e-6a20-4243-8f19-8fb23dd17161",
+  "requester_session": "agent:shadow-coordinator:main",
+  "worktree": {
+    "path": "C:/Users/User/Desktop/Shadow1-g0-freeze-20261230",
+    "branch": "feat/g0-unified-freeze",
+    "head": "812306a3bb0bfdbbdf8ab53a1024a8a414449646",
+    "target_files_clean_at_task_start": true,
+    "new_report_absent_at_task_start": true,
+    "preexisting_foreign_untracked_state_preserved": true
+  },
+  "provenance": {
+    "production_facts": "Verified facts supplied by the coordinator in task SSOT-PROD-812306A3.",
+    "independent_ssh_readback_by_this_subtask": false,
+    "local_work_performed": "Additive documentation in the five authorized paths, JSON parse/duplicate-key/additivity assertions and git diff --check only.",
+    "code_test_or_vm_mutation_by_this_subtask": false
+  },
+  "production_readback": {
+    "canonical_root": "/srv/shadow/prod",
+    "source_repo_subdirectory": "/srv/shadow/prod/repo",
+    "repository_heads": {
+      "vm1": "812306a3bb0bfdbbdf8ab53a1024a8a414449646",
+      "vm2": "812306a3bb0bfdbbdf8ab53a1024a8a414449646",
+      "equal": true
+    },
+    "backups": {
+      "rollback_head_both": "94d1c7290d4613b1c99a435ec8e8e4e4f214aa1b",
+      "full_venv_tarball_both": true,
+      "full_venv_tarball_size_human": "596MB",
+      "vm1_path": "/srv/shadow/prod/backups/pre-deploy-20270102T012736Z",
+      "vm2_path": "/srv/shadow/prod/backups/pre-deploy-20270102T012314Z"
+    },
+    "native_cross_node_review_tests": {
+      "path": "tests/test_ersin5_cross_node_review_fixes.py",
+      "execution_location": "directly on both production checkouts",
+      "vm1": {"passed": 45, "total": 45, "exit_code": 0},
+      "vm2": {"passed": 45, "total": 45, "exit_code": 0}
+    },
+    "w11": {
+      "live_on_both": true,
+      "rows_each": 29,
+      "generation": "w11-move-ast-v1:eab394a0346ca6063cb53dcfd086e6271d86b87d3b334c3ece588619d03f104e",
+      "package": "a37cafbf7ead8e4f39c06caf478387fa655cec04e26aa5efe44e9d7955f2530d",
+      "checkpoint": 341905794,
+      "full_read_only_row_and_digest_readback": true
+    },
+    "cognitive_control_sync": {
+      "direction": "VM1 to VM2",
+      "content_sha256_both": "d2d20e883e55952dea9ef3fe4dbbeebf24e63b197c7296f11789d03a2087ef11",
+      "native_updated_at_ms": 1798851025449,
+      "vm1_bus_control_rows": 4,
+      "vm2_bus_control_rows": 1,
+      "cognitive_receipt_rows_each": 1
+    },
+    "evidence_transport_after_fix": {
+      "classification": "CONTROLLED_DEFERRAL_NOT_TRANSPORT_OK",
+      "result_both": "success",
+      "active_state_both": "inactive",
+      "vm1_reason": "OBSERVATION_EXPORT_DEFERRED_GENERATION_WINDOW",
+      "vm2_reason": "ASSIGNMENT_EXPORT_DEFERRED_GENERATION_WINDOW",
+      "delivery_count_both": 0,
+      "transport_ok_observed": false,
+      "last_success_receipt_overwritten": false
+    },
+    "vm1_measured_sync": {
+      "result": "success",
+      "active_state": "inactive"
+    },
+    "core_services": {
+      "vm1_active": ["Rust", "Movy-Orchestrator", "Fork", "Leontief"],
+      "vm2_active": ["PARALLAX :9002", "PARALLAX :9005", "PARALLAX :9006", "Leontief"]
+    }
+  },
+  "ci_readback": {
+    "gitlab_github": {
+      "status": "INFRASTRUCTURE_OR_QUOTA_PROBLEMS",
+      "green_commit_equal_gate": false
+    },
+    "ado_120": {
+      "status": "failed",
+      "scope": "PR merge",
+      "readable_logs_available": false,
+      "root_cause_or_code_defect_claim": null
+    },
+    "sonar": {
+      "fresh_commit_equal_final_analysis_available": false
+    }
+  },
+  "acceptance": {
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "bounty_approval": false,
+    "full_system_approval": false,
+    "clone_approval": false
+  },
+  "open_points": [
+    "Real exact Jetson blend before normal evidence transfer",
+    "MoveScanner V7 and Revela enums",
+    "Hermes VAA",
+    "Independent E2/E3 witnesses and patched control",
+    "Logical clones only later"
+  ],
+  "files_written": [
+    {
+      "file": "docs/progress.json",
+      "delta": "+75/-0",
+      "mutation": "New top-level ssot_prod_812306a3_2027_01_02 receipt; current_execution_pointer and every pre-existing value retained."
+    },
+    {
+      "file": "docs/coordination.json",
+      "delta": "+92/-0",
+      "mutation": "New top-level receipt plus additive current_execution.ssot_prod_812306a3_2027_01_02 pointer/status block; every pre-existing value retained."
+    },
+    {
+      "file": "docs/00-PROGRESS.md",
+      "delta": "+10/-0",
+      "mutation": "New current dated readback block before the existing history."
+    },
+    {
+      "file": "docs/reports/2026-12-29-ersin5-deployment-runbook.md",
+      "delta": "+9/-0",
+      "mutation": "Short current section 9 addendum; all earlier sections retained."
+    },
+    {
+      "file": "docs/reports/2027-01-02-production-readback-812306a3.json",
+      "delta": "new file",
+      "mutation": "This structured production readback."
+    }
+  ],
+  "validations": {
+    "json_parse_duplicate_key_and_additivity": {
+      "exit_code": 0,
+      "result": "docs/progress.json and docs/coordination.json parse with duplicate-key rejection; only the authorized new top-level block and coordination.current_execution block differ from HEAD; all previous values and the progress current_execution_pointer are unchanged."
+    },
+    "final_json_parse": {
+      "exit_code": 0,
+      "files": [
+        "docs/reports/2027-01-02-production-readback-812306a3.json",
+        "docs/progress.json",
+        "docs/coordination.json"
+      ]
+    },
+    "content_assertions": {
+      "exit_code": 0,
+      "result": "Exact heads, backup paths, rollback head, test counts, W11 generation/package/checkpoint, cognitive digest/timestamp/counts, deferral reasons and acceptance limits asserted in the structured records and Markdown addenda."
+    },
+    "git_diff_check": {
+      "command": "git diff --check -- docs/progress.json docs/coordination.json docs/00-PROGRESS.md docs/reports/2026-12-29-ersin5-deployment-runbook.md docs/reports/2027-01-02-production-readback-812306a3.json",
+      "exit_code": 0
+    }
+  },
+  "protections": {
+    "additive_only": true,
+    "historical_pins_or_manifests_changed": false,
+    "existing_schema_history_and_dispatch_routing_preserved": true,
+    "code_files_changed": 0,
+    "test_files_changed": 0,
+    "tests_executed_by_this_documentation_subtask": 0,
+    "vm_mutations": 0,
+    "db_or_graph_resets": 0,
+    "credential_gateway_acl_changes": 0,
+    "commits": 0,
+    "pushes": 0,
+    "mainnet_transactions": 0
+  },
+  "E2": 0,
+  "E3": 0,
+  "full_loop_accepted": false
+}

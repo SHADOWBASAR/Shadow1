@@ -1,0 +1,125 @@
+{
+  "schema_version": "shadow.resume_status.v1",
+  "task_id": "ERSIN5-RESUME-20261231",
+  "updated_at_utc": "2027-01-01T06:05:00Z",
+  "status": "RECOVERY_VM1_VERIFIED_VM2_BLOCKED_PRODUCTION_HOLD",
+  "scope": "Continuation of the existing Ersin5 integration; no new project or production authorization",
+  "source": {
+    "integration_worktree": "C:/Users/User/Desktop/Shadow1-g0-freeze-20261230",
+    "integration_branch": "feat/g0-unified-freeze",
+    "published_head": "f9fd781a0259a4c2f34eacc5102601a254925e34",
+    "remotes_verified_at_utc": "2026-12-31T23:20:37Z",
+    "remotes": {
+      "origin": "f9fd781a0259a4c2f34eacc5102601a254925e34",
+      "gitlab": "f9fd781a0259a4c2f34eacc5102601a254925e34",
+      "azure": "f9fd781a0259a4c2f34eacc5102601a254925e34"
+    },
+    "primary_worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "primary_branch": "feat/openclaw-sync",
+    "primary_head_observed": "8149e75c8671156eb037bdfd95bece5201c32b4e",
+    "primary_worktree_dirty": true,
+    "foreign_dirty_files_preserved": true,
+    "production_cutover": false,
+    "old_ersin5_production_head": "b872f582a5620f8be69ff5f4985208aa69753c11"
+  },
+  "canonical_layout": {
+    "root": "/srv/shadow/prod",
+    "repo": "/srv/shadow/prod/repo",
+    "venv": "/srv/shadow/prod/venv",
+    "memory": "/srv/shadow/prod/data/memory",
+    "ipc": "/srv/shadow/prod/ipc",
+    "runtime": "/srv/shadow/prod/runtime",
+    "backups": "/srv/shadow/prod/backups",
+    "single_canonical_root": true
+  },
+  "verified_evidence": {
+    "movy_native": "67/67 tests; OVERALL_EXIT=0; /srv/shadow/staging/ersin5-movy-runtime-hardening-2a1440ad/test_run.log",
+    "rust_g0_native": "11/11; RUST_G0_TEST_EXIT=0; bound_local_crates_count=28; pub mod monitor; present",
+    "other_suites": "V7 fetch/manifest 67 + 5 subtests; V7 IR 24 + 32 subtests; static 40 + 4 skips; Revela 40 + 12 VM skips; deploy 29/29; control/Leontief 59/59; Movy inventory 43/43",
+    "recovery_runbook": "docs/reports/2026-12-31-ersinbasar-full-recovery-runbook.md",
+    "recovery_helper": "scripts/ops/backup_restore_ersinbasar_dual_vm.sh",
+    "recovery_commit": "025f2449",
+    "recovery_validation": "bash syntax/secret scan and read-only dry-runs passed; no apply/start/restore",
+    "protections": {
+      "mainnet_transactions": 0,
+      "database_resets": 0,
+      "graph_resets": 0,
+      "bound_local_crates": 28,
+      "monitor_module": true
+    }
+  },
+  "replay": {
+    "status": "PASSED_R5_EXIT_0_COMMITTED_3E54B9E0",
+    "production_code_changed": true,
+    "production_code_files": [
+      "external_frameworks/movy/crates/movy-replay/src/exec.rs"
+    ],
+    "test_file": "external_frameworks/movy/crates/movy-replay/tests/fail_closed_shared_and_gas_inputs.rs",
+    "initial_log": "/srv/shadow/staging/replay-failclosed-20261231T2150Z/test_run.log",
+    "initial_result": "11 unit tests passed; 8/9 focused integration tests passed; mint_gas_on_healthy_store_still_resolves_gas failed with InvalidLinkage; NARROW_EXIT=101",
+    "diagnosis": "The positive control executed an empty PTB on EmptyStore without Sui framework linkage. Existing Movy fork-test harness installs mock_testing_std for this execution path.",
+    "fixture_correction": "Install SuiTestingEnv::mock_testing_std in the offline test fixture; no assertion weakened and no production fallback added.",
+    "remote_backup": "/srv/shadow/staging/replay-failclosed-20261231T2150Z/fail_closed_shared_and_gas_inputs.rs.before_pkg176",
+    "previous_attempts": [
+      "test_run_pkg176.log: non-interactive SSH PATH lacked cargo; REPLAY_TEST_EXIT=69; no compilation/test execution",
+      "test_run_pkg176_r2.log: SSH stripped the space in RUSTFLAGS, leaving -C; rustc rejected the resulting command; REPLAY_TEST_EXIT=101; no test execution"
+    ],
+    "current_log": "/srv/shadow/staging/replay-failclosed-20261231T2150Z/test_run_pkg176_r5.log",
+    "r3_process": {
+      "vm1_pid_bash": 1482555,
+      "started_utc_approx": "2026-12-31T22:01:15Z",
+      "observed_utc": "2026-12-31T22:35:53Z",
+      "state": "compiling sui fork deps under flock /srv/shadow/staging/.ersin5-cargo.lock (CARGO_INCREMENTAL=0, RUSTFLAGS=-Cdebuginfo=0, -j2); no errors observed",
+      "old_processes_ended": "PIDs 147385 and 251564/251566 ended before r3 took the lock",
+      "watcher": "local read-only SSH watcher re-armed 2026-12-31T22:40Z after Gateway restart; remote r3 unaffected"
+    },
+    "terminal_exit": 0,
+    "committed": true,
+    "note": "r5 passed 9/9 with REPLAY_TEST_EXIT=0 and identical test-fixture SHA-256 before/after. r4 exposed a remote fixture revert without mock_testing_std; the local fixture was restored and hash-verified before r5. Commit 3e54b9e0438c94eabdee2cef8f35dd11ded94461 pushed to origin/gitlab/azure."
+  },
+  "quality_gates": {
+    "coderabbit": "Final committed-only review over 4d9e64ed..f9fd781a completed with 0 findings. Independent read-only follow-up 9a6693f9 gives GO only for the nonproduction checkpoint f9fd781a and verified alias, manifest pins and status truth; no production GO",
+    "ado": "ADO82 on exact f9fd781a0259a4c2f34eacc5102601a254925e34 completed succeeded at 2027-01-01T05:17:12.546193Z. Historical ADO75 failures (3 additive SSOT hash drifts + 7 missing legacy PEER_PULL_QUEUE attribute failures) are closed by 63e551cb plus the additive reanchor in f9fd781a; agent shadow-vm2-ersin5-ci is online",
+    "ado47_followup": "The Python stage had no checkout:self and imported a stale agent tree, explaining the five missing Prometheus functions. Added checkout:self fetchDepth:1 plus a contract assertion. Also corrected SQL literal 1_999 to 1999 and added a POSIX fallback for the Windows-only cygpath test helper. Full affected regression: 77 passed, 12 skipped, exit 0; fix committed as 6a4b6658e6a442a6e065e71660f4c46ca46d1858 and pushed to all three remotes",
+    "github": "CI run 53054539638 on exact 6a4b6658 completed failure with no runner or steps in every Python/Rust job; Sonar was skipped; this is an infrastructure/billing block, not a demonstrated code failure; repository SONAR_TOKEN is absent; no green gate",
+    "gitlab": "Pipeline 67 / 3269820374 is exactly 6a4b6658e6a442a6e065e71660f4c46ca46d1858 and failed; no green gate; quota/infrastructure remains the known blocker",
+    "ci_followup_6a4b6658": "All three remotes read back 6a4b6658e6a442a6e065e71660f4c46ca46d1858; ADO48 is running on that exact SHA; GitHub run 53054539638 failed without runner/steps; GitLab pipeline 3269820374 failed; SonarCloud public API still shows only the old a749eb14 analysis",
+    "sonarcloud": "https://sonarcloud.io; org shadowbasar-2; project SHADOWBASAR_Shadow12. Automatic PR7 analysis on f9fd781a0259a4c2f34eacc5102601a254925e34 is OK with 0 bugs and 0 vulnerabilities, analysisDate 2027-01-01T04:57:16Z",
+    "sonar_ci_branch_fix": "feat/g0-unified-freeze is now included in the GitHub CI push whitelist and Sonar job guard; tests/test_sonar_ci_contract.py and tests/test_pkg155_ci_dependencies.py: 25 passed; YAML parse and targeted secret scan passed",
+    "sonarcloud_baseline_old_revision": "Public measures for a749eb14 only: 13 bugs + 223 vulnerabilities + 102 code smells = 338 open issues; duplicated_lines_density=1.6%; no coverage metric returned; not a current-head result",
+    "sonar_pr7_security_followup": "793371bb closed the two PR7 findings and its PR7 gate is OK. 844c88f2 then fixed the trusted current-venv symlink boundary in V7; 32da74ca makes the V7 hash-binding fixture executable on POSIX without changing its assertion. Local V7/security regression: 190 passed, 1 skipped, 32 subtests; fixture regression: 32 passed, 32 subtests. Native staging on both Ersin5 VMs at 32da74ca: 313 passed + 32 subtests and Rust G0 11/11 on each, all exit 0. PR7 and ADO67 on 32da74ca remain pending; no production cutover/apply/start/restore. E2=0, E3=0",
+    "secret_scan": "Previous targeted scans clean; repeat on final chain",
+    "native_dual_vm_regression": "FINAL_PASSED_F9FD781A: VM1 and VM2 each 507 passed + 32 subtests, Bash syntax 0, Rust G0 11/11, deploy dry-run 0; explicit compatibility venv; production regression still open",
+    "independent_evidence_review": "GO_NONPRODUCTION_CHECKPOINT_F9FD781A: independent read-only follow-up 9a6693f9 verified legacy alias, additive manifest pins and status truth with no concrete open P0/P1 contract in scope; no production/E2/E3 approval"
+  },
+  "recovery": {
+    "eb_vm1_subscription": "453156ba-f470-43af-a919-e7399ea17faa",
+    "eb_vm2_subscription": "ad8f4e0e-42ee-44cf-a9a6-1aa5c7d45edd",
+    "eb_vm1_git": "a749eb14 (foreign dirty state; parity not established)",
+    "eb_vm2_git": "0625aec3 (foreign dirty state; parity not established)",
+    "snapshots": "Fresh 512-GiB Standard_ZRS snapshots succeeded/available: shadow-vm1-eb-os-20270101T0523Z and shadow-vm2-eb-os-20270101T0523Z. No data disks exist. Configuration exports and SHA256SUMS completed locally; VM1 and VM2 LAN mirrors read back; VM2 has 41 files/704305114 bytes and all 23 memory SHA-256 checks passed",
+    "apply_start_restore": "BACKUP_APPLY_DONE; VM1_RESTORE_VERIFIED; VM2_RESTORE_BLOCKED_NETPLAN_MAC; no production apply/start",
+    "vm1_restore": "shadow-vm1-eb-restore-20270101T0523Z vmId 79bdb467-10c3-4a89-9db1-05c59cd07cf6 at 20.65.119.38, Standard_E2bds_v6. IMDS/hostname/512-GiB disk, Git a749eb148a20746baa4735f9e6112b9c2d73b4f2 plus .z3-trace, all five preflight memory hashes and Sophia integrity/readers verified. Auto-started units stopped after IMDS",
+    "vm2_restore": "shadow-vm2-eb-restore-20270101T0523Z vmId e1c62187-d98d-4cb1-86ad-aad57543e495 at 13.68.185.227, Standard_E2as_v4. BLOCKED: disk netplan requires source MAC 00:0d:3a:56:67:f5 but restore NIC is 00-0D-3A-56-2A-03; no DHCP/SSH/agent. Offline repair requires deallocate, which was not authorized after a user prompt timed out",
+    "evidence_report": "docs/reports/2027-01-01-eb-recovery-evidence.json",
+    "source_graph_validator": "21 PASS, 9 volatile DRIFT, 2 EXPECTED_ABSENT, 1 FAIL generation:jetson_receipt (live receipt generation differs from older G0 manifest); not hidden and not a restore success claim",
+    "rule": "No production cutover while VM2 IMDS/Git/graph readers are blocked. Dry-run default; backup --apply, restore --restore --apply, start --start --apply remain separate gated actions"
+  },
+  "next_actions": [
+    "Replay is already committed in 3e54b9e0 and the focused fixture passed 9/9 with REPLAY_TEST_EXIT=0; preserve that commit and investigate only any newly reproduced failure.",
+    "Preserve the completed f9fd781a gate evidence: CodeRabbit 0 findings, PR7 OK with 0 bugs/0 vulnerabilities, independent nonproduction GO and ADO82 succeeded.",
+    "Commit and publish only the two final resume files; read back the resulting status commit on all three remotes and treat it as the next deploy candidate without rewriting historical pins.",
+    "Keep ADO82 on f9fd781a separate from earlier builds; GitHub billing/GitLab quota blocks remain infrastructure results, not green gates.",
+    "Run the same-commit native Rust/Python/framework/graph regression on both Ersin5 VMs and prove Writer -> Reader -> Effect.",
+    "VM1 recovery is verified. Repair VM2 restore networking only through an authorized path; the minimal fix is an isolated-restore-only deallocate plus offline netplan MAC removal, but no deallocate was authorized. Do not cut over production without VM2 readers.",
+    "Complete and verify the VM2 LAN mirror, then commit only the recovery/resume evidence without changing the frozen f9fd781a code candidate.",
+    "Keep E2=0, E3=0 and full_loop_accepted=false until independent witnesses, patched control and the required economic evidence exist."
+  ],
+  "evidence": {
+    "E1": "targeted native and readback evidence only",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "independent_bounty": false
+  }
+}

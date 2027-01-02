@@ -1,0 +1,1119 @@
+{
+  "schema": "shadow.g0.graph-data-manifest.v1",
+  "task_id": "G0-GRAPH-DATA-MANIFEST-VALIDATOR",
+  "generated_at_utc": "2026-12-30T21:53:28.831Z",
+  "snapshot_utc": "2026-12-30T21:52:23Z",
+  "generated_at_local": "2026-12-30 (Europe/Berlin)",
+  "author_role": "shadow-knowledge-engineer",
+  "method": "Live READ-ONLY SSH to old Ersin5 VM2 (azureuser@20.84.49.17) and new EB VM2 (azureuser@20.228.191.66) with key C:/Users/User/Downloads/shadowvm2_key.pem; readers: pyarrow 27.0.0, ladybug 0.24.1 (read_only=True), python sqlite3 '?mode=ro'. No DB/service mutation, no writes on the VMs.",
+  "evidence_policy": {
+    "classes": [
+      "present",
+      "wired",
+      "executed",
+      "reader_evidenced",
+      "validated"
+    ],
+    "rule": "existence != caller != runtime effect != reader effect != independent validation; missing != measured_zero",
+    "labels": {
+      "MEASURED": "read directly from the live host in this run",
+      "HYPOTHESIZED": "documented/declared value not re-measured in this run",
+      "MEASURED_ZERO": "entity present but count == 0 (NOT missing)",
+      "MISSING": "entity absent on host",
+      "EXECUTION_EVIDENCE": "backed by a real exit code / reader-visible output in this run",
+      "HYPOTHESIS_EVIDENCE": "documented claim, no live re-read in this run"
+    },
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "mainnet_transactions": 0,
+    "note": "No E2/E3 upgrade. 'MEASURED' = read read-only in this run; all other values marked HYPOTHESIZED."
+  },
+  "source_vms": {
+    "ersin5_vm2": {
+      "label": "OLD / Ersin5 VM2 (current live source)",
+      "public_ip": "20.84.49.17",
+      "private_ip": "10.40.1.4",
+      "ssh_key": "C:/Users/User/Downloads/shadowvm2_key.pem",
+      "imds_identity": {
+        "status": "MEASURED (IMDS read-only this run)",
+        "name": "shadow-vm2",
+        "computerName": "shadow-vm2",
+        "location": "eastus",
+        "resourceGroup": "rg-shadow-prod",
+        "subscriptionId": "f0378b3f-2882-43e9-97ee-c07cd45d0ae6",
+        "vmId": "ffd213ef-2df1-4871-9e7f-d099ac2e10ba",
+        "vmSize": "Standard_E8nds_v6",
+        "tags": "Migration:ersin5;Project:SHADOW;Role:azure_heavy_verifier",
+        "os": "Linux shadow-vm2 7.0.0-1027-azure Ubuntu 24.04 x86_64",
+        "disks": {
+          "os_ssd": "/dev/root 495G (/ -> /srv/shadow/prod)",
+          "nvme_scratch": "/dev/nvme0n1 433G (/mnt/nvme-scratch)"
+        }
+      }
+    },
+    "eb_vm2": {
+      "label": "NEW / EB VM2 (EB-account successor target)",
+      "public_ip": "20.228.191.66",
+      "private_ip": "10.40.1.4",
+      "ssh_key": "C:/Users/User/Downloads/shadowvm2_key.pem",
+      "imds_identity": {
+        "status": "MEASURED (IMDS read-only this run)",
+        "name": "shadow-vm2-eb",
+        "location": "eastus",
+        "resourceGroup": "RG-SHADOW-PROD",
+        "subscriptionId": "ad8f4e0e-42ee-44cf-a9a6-1aa5c7d45edd",
+        "vmId": "eda959be-64bd-4571-8073-65c806e7ba80",
+        "vmSize": "Standard_E8ds_v4",
+        "osDisk": "shadow-vm2-os-512-ersinbasar (Premium_LRS, Attach)",
+        "tags": "(none)",
+        "os": "Linux shadow-vm2 7.0.0-1027-azure Ubuntu 24.04 x86_64",
+        "note": "Different subscription than ersin5_vm2. No /mnt/nvme-scratch dir; no /srv/shadow/backups; no data/knowledge_stores."
+      }
+    }
+  },
+  "canonical_paths": {
+    "graph_ring_dir": "/srv/shadow/prod/data/memory",
+    "repo_memory_dir": "/srv/shadow/prod/repo/data/memory",
+    "corpus_dir": "/srv/shadow/prod/repo/data/corpus",
+    "knowledge_stores": {
+      "ersin5": [
+        "/srv/shadow/prod/data/knowledge_stores (empty subdirs)",
+        "/srv/shadow/prod/repo/data/knowledge_stores (filled)"
+      ],
+      "eb": [
+        "/srv/shadow/prod/repo/data/knowledge_stores (filled)"
+      ]
+    },
+    "venv_python": "/srv/shadow/venvs/shadow/bin/python3 (3.12.3; pyarrow 27.0.0; ladybug 0.24.1)"
+  },
+  "corpus_373740": {
+    "status": "MEASURED",
+    "canonical_path": "/srv/shadow/prod/repo/data/corpus/function_defect_eval_space_373740.jsonl.gz",
+    "sha256": "74a5af2915382a84929918729b914031da23d045c86e8fe28adac5c3730f4759",
+    "size_bytes": 3658332,
+    "jsonl_line_count": 373740,
+    "present_on": [
+      "ersin5_vm2",
+      "eb_vm2"
+    ],
+    "identical_sha_on_both_vms": true,
+    "volatile": false,
+    "record_schema_sample": [
+      "eval_vector_id",
+      "function_node_id",
+      "function_name",
+      "module_id",
+      "defect_class_id",
+      "family",
+      "severity",
+      "priority_weight",
+      "assigned_primary_tool",
+      "assigned_secondary_tool",
+      "exploration_phase",
+      "status",
+      "created_at"
+    ],
+    "note": "First record assigned_primary_tool='belobog_concolic' is a HISTORICAL corpus label; belobog is Zero-Belobog excluded (F-27/F-28). Flagged, not changed."
+  },
+  "graph_ring_files": {
+    "ladybug_cpg_v27.lbug": {
+      "canonical": "/srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug",
+      "role": "LadybugDB v0.24 AST/CFG/CPG/DataDep/Taint/L2W/cognitive graph (active target)",
+      "reader": "ladybug 0.24.1 read_only=True OPEN_OK",
+      "ersin5": {
+        "sha256": "2bc982bb82618fb081721d7a68d84ed072d7b0cf3a1255ea52d4175e8c35adc5",
+        "size_bytes": 678891520,
+        "volatile": true
+      },
+      "eb": {
+        "sha256": "1abf2807efe9bd58b17684a5c6924bafe7ef782bc2ee9db4fcb10c4c29f0c76e",
+        "size_bytes": 676769792,
+        "volatile": false,
+        "note": "static since 2026-12-30T14:23:42Z"
+      }
+    },
+    "lbug_l2_w1_w10.arrow": {
+      "canonical": "/srv/shadow/prod/data/memory/lbug_l2_w1_w10.arrow",
+      "role": "Ladybug L2 W1..W10 hit projection (Arrow IPC stream)",
+      "reader": "pyarrow 27.0.0 open_stream OK, 164 rows",
+      "ersin5": {
+        "sha256": "9dfe94ac70648f5ac74c726abc8ced94d97e210de4a7c4b5cdcd3ff31309588b",
+        "size_bytes": 45984,
+        "volatile": true
+      },
+      "eb": {
+        "sha256": "6b5838ba4b5650cb62cbc63bd31ca7234aad7e5eebe48cce373f4cad7b14ba54",
+        "size_bytes": 45984,
+        "volatile": true
+      }
+    },
+    "kuzu_l2_w1_w10.arrow": {
+      "canonical": "/srv/shadow/prod/data/memory/kuzu_l2_w1_w10.arrow",
+      "role": "Kuzu-named L2 arrow (byte-identical to lbug_l2_w1_w10.arrow per VM)",
+      "reader": "pyarrow OK, 164 rows",
+      "ersin5": {
+        "sha256": "9dfe94ac70648f5ac74c726abc8ced94d97e210de4a7c4b5cdcd3ff31309588b",
+        "size_bytes": 45984,
+        "volatile": true
+      },
+      "eb": {
+        "sha256": "6b5838ba4b5650cb62cbc63bd31ca7234aad7e5eebe48cce373f4cad7b14ba54",
+        "size_bytes": 45984,
+        "volatile": true
+      }
+    },
+    "helix_graph_vector.sqlite3": {
+      "canonical": "/srv/shadow/prod/data/memory/helix_graph_vector.sqlite3",
+      "role": "HelixDB 4096-bit HDC vectors",
+      "reader": "sqlite3 ?mode=ro OK",
+      "ersin5": {
+        "sha256": "a6d02d76b1c04c9be2a744e17277da915bd93c2629d48ae5e8926f6bbe04811e",
+        "size_bytes": 311296,
+        "volatile": true,
+        "tables": {
+          "helix_nodes": 313,
+          "helix_edges": 217
+        }
+      },
+      "eb": {
+        "sha256": "5fb0f15b80ce672a4897dfc4db39db018be7c19305274371aa06ac16a51ecd99",
+        "size_bytes": 311296,
+        "volatile": true
+      }
+    },
+    "graphnosis.gai": {
+      "canonical": "/srv/shadow/prod/data/memory/graphnosis.gai",
+      "role": "Graphnosis 7-state automaton",
+      "reader": "file present (binary .gai)",
+      "ersin5": {
+        "sha256": "ac5d530e6a99d9a91d7bb60af87c89d3633cd930f326c7ebe6d2cae162a7420a",
+        "size_bytes": 184684,
+        "volatile": true
+      },
+      "eb": {
+        "sha256": "ba9ba1d15b40c558041041ee09a0163ffb71c0cfb3e145f572d79016aade4d06",
+        "size_bytes": 184685,
+        "volatile": true
+      }
+    },
+    "dual_graph_projection_stream.arrow": {
+      "canonical": "/srv/shadow/prod/data/memory/dual_graph_projection_stream.arrow",
+      "role": "Neo4j L3 dual-graph projection (Arrow IPC stream)",
+      "reader": "pyarrow OK, 212 rows",
+      "ersin5": {
+        "sha256": "d5e29f3f842a0830d5293dce4a32bd317def7160ded826cfc7027d44bf440d69",
+        "size_bytes": 26936,
+        "volatile": false,
+        "note": "rewritten each cycle with identical content"
+      },
+      "eb": {
+        "sha256": "d5e29f3f842a0830d5293dce4a32bd317def7160ded826cfc7027d44bf440d69",
+        "size_bytes": 26936,
+        "volatile": false
+      }
+    },
+    "dual_graph_state.json": {
+      "canonical": "/srv/shadow/prod/data/memory/dual_graph_state.json",
+      "role": "dual-graph state",
+      "ersin5": {
+        "sha256": "04e57833c91a915c2d4a2aa66cf014f39e87cfdd29d10dafa08a6660747e599a",
+        "size_bytes": 89263,
+        "volatile": false
+      },
+      "eb": {
+        "sha256": "04e57833c91a915c2d4a2aa66cf014f39e87cfdd29d10dafa08a6660747e599a",
+        "size_bytes": 89263,
+        "volatile": false
+      }
+    },
+    "puma_rules.arrow": {
+      "canonical": "/srv/shadow/prod/data/memory/puma_rules.arrow",
+      "role": "PUMA MeTTa rules (Arrow)",
+      "reader": "pyarrow OK, 10 rows (PUMA-R01..R10)",
+      "ersin5": {
+        "sha256": "170cd453e19846826504805ce7a1635e71f0a6e56a7557425962866ddcb22033",
+        "size_bytes": 2856,
+        "volatile": false
+      },
+      "eb": {
+        "sha256": "170cd453e19846826504805ce7a1635e71f0a6e56a7557425962866ddcb22033",
+        "size_bytes": 2856,
+        "volatile": false
+      }
+    },
+    "move_rules.metta": {
+      "canonical": "/srv/shadow/prod/data/memory/move_rules.metta",
+      "role": "PUMA MeTTa rule source (74 lines)",
+      "ersin5": {
+        "sha256": "d10e30384db36c831bd4142afe10bbc019142daedea38520a6773f7b79506faf",
+        "size_bytes": 4675,
+        "volatile": false
+      },
+      "eb": {
+        "sha256": "d10e30384db36c831bd4142afe10bbc019142daedea38520a6773f7b79506faf",
+        "size_bytes": 4675,
+        "volatile": false
+      }
+    },
+    "leontief_atlas_priors.arrow": {
+      "canonical": "/srv/shadow/prod/data/memory/leontief_atlas_priors.arrow",
+      "role": "Leontief/Supra-DIIM priors (Arrow IPC FILE/ARROW1)",
+      "reader": "pyarrow OK, 36 rows x 38 cols",
+      "ersin5": {
+        "sha256": "b789948dd05cdc791428dcf35910cebab95f380575d0c2217720d4c5c4c95f7d",
+        "size_bytes": 70930,
+        "volatile": false
+      },
+      "eb": {
+        "sha256": "ede24c566a183348527f9dd73869846e6aa8789a3264140405c53bb269a33fc8",
+        "size_bytes": 70930,
+        "volatile": true
+      }
+    },
+    "leontief_atlas_priors.json": {
+      "canonical": "/srv/shadow/prod/data/memory/leontief_atlas_priors.json",
+      "ersin5": {
+        "sha256": "99127db02e5a8096bc6d9017856c556852a8d8f897d052ef6ec26ac9acd93731",
+        "size_bytes": 84617,
+        "volatile": false
+      },
+      "eb": {
+        "sha256": "f8093fb983c893e1583ea44dfae73728c028a3ccf64cfdd84913678318111e9c",
+        "size_bytes": 84617,
+        "volatile": true
+      }
+    },
+    "leontief_atlas_priors.sbf": {
+      "canonical": "/srv/shadow/prod/data/memory/leontief_atlas_priors.sbf",
+      "ersin5": {
+        "sha256": "5b69a19faf7aa86b6274f1513b0f0386616888c6afbc8c0dcfff63524178d9e3",
+        "size_bytes": 5170,
+        "volatile": false
+      },
+      "eb": {
+        "sha256": "da5e8d273b51b689d0b4917a940ab9236a1de5eafc514db64896a0e998b0e68a",
+        "size_bytes": 5170,
+        "volatile": true
+      }
+    },
+    "shadow_pgq_csr.sqlite3": {
+      "canonical": "/srv/shadow/prod/data/memory/shadow_pgq_csr.sqlite3",
+      "role": "DuckPGQ CSR mirror",
+      "reader": "sqlite3 ?mode=ro OK",
+      "ersin5": {
+        "sha256": "2cba2724d8349cbdc0f39e4af0e657c5c5affcf74ac10fd3087bae10424a939e",
+        "size_bytes": 2592768,
+        "volatile": true,
+        "tables": {
+          "pgq_nodes": 212,
+          "pgq_edges": 236,
+          "pgq_feedback_cycles": 589,
+          "pgq_sink_distances": 212,
+          "pgq_sync_meta": 4
+        }
+      },
+      "eb": {
+        "sha256": "52d12870b3d9c541993904825b0c559d76732101b31bc06c8b2a804ba4aa32ea",
+        "size_bytes": 3436544,
+        "volatile": true
+      }
+    },
+    "streaming_telemetry.arrow": {
+      "canonical": "/srv/shadow/prod/data/memory/streaming_telemetry.arrow",
+      "role": "streaming telemetry (Arrow stream)",
+      "reader": "pyarrow OK, 3 rows",
+      "ersin5": {
+        "sha256": "3f80e2dcecaeab4a8cd2570ef4691bc0cbc393c807576d8a029deac405233212",
+        "size_bytes": 1336,
+        "volatile": true
+      },
+      "eb": {
+        "sha256": "7a40b349b1f52b04b2bedbfb64212fe5b35719290c50440e53491317f3fdae9e",
+        "size_bytes": 1336,
+        "volatile": true
+      }
+    },
+    "asi_arch_memory.db": {
+      "canonical": "/srv/shadow/prod/data/memory/asi_arch_memory.db",
+      "role": "Sophia III small live SQLite (distinct from repo copy)",
+      "reader": "sqlite3 ?mode=ro OK, 6 tables",
+      "ersin5": {
+        "sha256": "67b45e9f51c2803ed70786b53af0f79c60e444691fd16160c070e72c0d7cb8c8",
+        "size_bytes": 45056,
+        "volatile": false,
+        "tables": {
+          "sophia_episodes": 1,
+          "sophia_episode_provenance": 1,
+          "cognee_telemetry_events": 3,
+          "strategy_bandit_history": 3,
+          "strategy_bandit_state": 1
+        }
+      },
+      "eb": {
+        "present": false
+      }
+    }
+  },
+  "liveness_and_drift": {
+    "status": "MEASURED",
+    "observation": "The graph ring on both VMs is actively regenerated by daemons (multi-graph-feedback / leontief-ucb loop). Hot artifacts were rewritten at ~2026-12-30T21:50:24Z (ersin5) and ~2026-12-30T21:52:06Z (eb) during this run.",
+    "volatile_files": [
+      "ladybug_cpg_v27.lbug (ersin5)",
+      "lbug_l2_w1_w10.arrow",
+      "kuzu_l2_w1_w10.arrow",
+      "helix_graph_vector.sqlite3",
+      "graphnosis.gai",
+      "shadow_pgq_csr.sqlite3",
+      "streaming_telemetry.arrow",
+      "leontief_atlas_priors.{arrow,json,sbf} (eb)"
+    ],
+    "content_stable_files": [
+      "dual_graph_projection_stream.arrow",
+      "dual_graph_state.json",
+      "puma_rules.arrow",
+      "move_rules.metta",
+      "asi_arch_memory.db",
+      "leontief_atlas_priors.{arrow,json,sbf} (ersin5)",
+      "corpus_373740",
+      "ladybug_cpg_v27.lbug (eb, static since 14:23Z)"
+    ],
+    "drift_examples": [
+      {
+        "file": "ladybug_cpg_v27.lbug (ersin5)",
+        "sha_first": "9d0dcfc0909ddedfa366fc729cda931091ae0433fc06a852fe9d90611bc4804a",
+        "sha_later": "2bc982bb82618fb081721d7a68d84ed072d7b0cf3a1255ea52d4175e8c35adc5"
+      },
+      {
+        "file": "lbug_l2_w1_w10.arrow (ersin5)",
+        "sha_first": "9069d9a77559e7c186cc0b088a4e465cf6482387e5f3d18d2636e50a000b2837",
+        "sha_later": "9dfe94ac70648f5ac74c726abc8ced94d97e210de4a7c4b5cdcd3ff31309588b"
+      }
+    ],
+    "generation_stability": "ladybug_cpg_v27.write.generation committed_generation stays 5 despite byte drift",
+    "validator_rule": "SHA mismatch on a volatile file is reported as DRIFT (informational); on a non-volatile file as FAIL."
+  },
+  "arrow_readers": {
+    "status": "MEASURED (pyarrow 27.0.0)",
+    "lbug_l2_w1_w10_arrow": {
+      "format": "stream",
+      "rows": 164,
+      "cols": 9,
+      "schema": [
+        "target",
+        "module",
+        "protocol",
+        "defect_class",
+        "w_predicate",
+        "pattern_id",
+        "category",
+        "title",
+        "relation_hint"
+      ]
+    },
+    "dual_graph_projection_stream_arrow": {
+      "format": "stream",
+      "rows": 212,
+      "cols": 6,
+      "schema": [
+        "node_id",
+        "graph_plane",
+        "node_label",
+        "protocol_name",
+        "channel",
+        "title"
+      ],
+      "graph_plane_counts": {
+        "PROTOCOL_GRAPH": 188,
+        "EXECUTION_GRAPH": 24
+      },
+      "node_label_counts": {
+        "SecurityProperty": 94,
+        "Function": 94,
+        "ToolExecution": 12,
+        "Finding": 12
+      }
+    },
+    "puma_rules_arrow": {
+      "format": "stream",
+      "rows": 10,
+      "cols": 6,
+      "schema": [
+        "rule_id",
+        "rule_name",
+        "target_defect_class",
+        "ability_constraint",
+        "linearity_requirement",
+        "description"
+      ],
+      "rule_ids": [
+        "PUMA-R01",
+        "PUMA-R02",
+        "PUMA-R03",
+        "PUMA-R04",
+        "PUMA-R05",
+        "PUMA-R06",
+        "PUMA-R07",
+        "PUMA-R08",
+        "PUMA-R09",
+        "PUMA-R10"
+      ]
+    },
+    "leontief_atlas_priors_arrow": {
+      "format": "file (ARROW1 magic)",
+      "rows": 36,
+      "cols": 38,
+      "recommended_arm_all_null": true,
+      "recommended_arm_measured_zero": true
+    },
+    "streaming_telemetry_arrow": {
+      "format": "stream",
+      "rows": 3,
+      "cols": 8
+    },
+    "note": "lbug/kuzu/dual_graph/puma/streaming = Arrow IPC STREAM (0xFFFFFFFF continuation, no ARROW1 magic); leontief_atlas_priors.arrow = Arrow IPC FILE (4152524f57310000 = 'ARROW1\\0\\0')."
+  },
+  "l2_map_kuzu_vs_ladybug": {
+    "status": "HYPOTHESIZED (documented Kuzu L2 schema from docs/00-MASTER-ARCHITECTURE-PLAN.md §49.5.3) vs MEASURED (live Arrow labels)",
+    "kuzu_l2_historical": {
+      "store": "movy_engine/kuzu_l2_db (historical read-only reference; migration-mandatory; NOT archived/deleted)",
+      "node_tables_9": [
+        "Function",
+        "SharedObject",
+        "Oracle",
+        "CapObject",
+        "Package",
+        "TxContext",
+        "TypeTag",
+        "DynamicField",
+        "Object"
+      ],
+      "rel_tables_9": [
+        "writes_shared",
+        "reads_feed",
+        "guards",
+        "upgraded_from",
+        "pinned_to",
+        "takes_cap",
+        "checks_sender",
+        "wraps_object",
+        "CONTAINS"
+      ],
+      "documented_w_predicates_W1_W11": {
+        "W1_UNCHECKED_SHARED_OBJECT": "MATCH (f:Function)-[:writes_shared]->(o:SharedObject) WHERE f.is_entry_or_public=true AND NOT (f)-[:checks_sender]->() AND NOT (f)-[:takes_cap]->()",
+        "W2_VERSION_SKEW": "MATCH (p_new:Package)-[:upgraded_from]->(p_old:Package),(p_old)-[:CONTAINS]->(f:Function)-[:writes_shared]->(o:SharedObject) WHERE NOT (f)-[:guards]->(o)",
+        "W3_ROUNDING_FARM": "MATCH (f1:Function)-[:writes_shared]->(o:SharedObject),(f2:Function)-[:writes_shared]->(o:SharedObject) WHERE f1.rounding_dir=f2.rounding_dir AND f1.scale_factor<>f2.scale_factor",
+        "W4_LAG_WINDOW_BREAKER": "MATCH (f:Function)-[e:reads_feed]->(ora:Oracle) WHERE e.max_age_guard=false OR (ora.tau_keeper>0 AND e.staleness_window_ms>ora.tau_keeper)",
+        "W5_SHARE_INFLATION": "MATCH (f:Function)-[:writes_shared]->(p:SharedObject) WHERE f.mints_shares=true AND p.virtual_offset_shares=0 AND p.allows_direct_balance_join=true",
+        "W6_CAPABILITY_LEAK": "MATCH (f:Function)-[e:takes_cap]->(c:CapObject) WHERE e.stored_in_shared=true AND e.checks_owner_field=false",
+        "W7_SPONSORED_TX_ASSUMPTION": "MATCH (f:Function)-[e:checks_sender]->(ctx:TxContext) WHERE e.uses_gas_sponsor=true AND e.validates_tx_effects=false",
+        "W8_TYPE_CONFUSION": "MATCH (f:Function)-[e:pinned_to]->(t:TypeTag) WHERE e.bound_to_pool_type=false AND e.uses_type_name_get=true",
+        "W9_DYNAMIC_FIELD_COLLISION": "MATCH (f:Function)-[e:writes_shared]->(d:SharedObject) WHERE e.user_controlled_key=true AND e.has_domain_prefix=false",
+        "W10_OBJECT_WRAPPING_UNVERIFIED": "MATCH (f:Function)-[e:wraps_object]->(o:Object) WHERE e.verifies_inner_object_id=false",
+        "W11_PUBLIC_PACKAGE_ENTRY": "MATCH (f:Function) WHERE f.is_entry_or_public=true (separate entry-visibility hint, NOT in Arrow)"
+      }
+    },
+    "live_arrow_w_predicate_labels": {
+      "status": "MEASURED",
+      "source": "lbug_l2_w1_w10.arrow column w_predicate (164 rows, identical on both VMs)",
+      "counts": {
+        "W1_CAPABILITY_ACCESS": 1,
+        "W1_UNCHECKED_SHARED_OBJECT": 11,
+        "W2_VERSION_GUARD": 10,
+        "W3_ORACLE_BOUNDARY": 10,
+        "W4_LAG_WINDOW_BREAKER": 10,
+        "W5_CAPABILITY_OWNERSHIP": 10,
+        "W6_CAPABILITY_LEAK": 10,
+        "W7_PRECISION_ARITHMETIC": 10,
+        "W8_REENTRANCY_HOT_POTATO": 10,
+        "W8_STATIC_INVARIANT": 62,
+        "W9_STALE_TAINT_FLOW": 10,
+        "W10_UPGRADE_STORAGE_MISMATCH": 10
+      },
+      "total": 164,
+      "W11_present": false
+    },
+    "discrepancy": {
+      "classification": "HYPOTHESIZED-vs-MEASURED drift (nomenclature)",
+      "detail": "Documented Kuzu L2 W1..W11 predicate names (W2_VERSION_SKEW, W3_ROUNDING_FARM, W5_SHARE_INFLATION, W7_SPONSORED_TX_ASSUMPTION, W8_TYPE_CONFUSION, W9_DYNAMIC_FIELD_COLLISION, W10_OBJECT_WRAPPING_UNVERIFIED) do NOT match the live Arrow w_predicate labels (W2_VERSION_GUARD, W3_ORACLE_BOUNDARY, W5_CAPABILITY_OWNERSHIP, W7_PRECISION_ARITHMETIC, W8_REENTRANCY_HOT_POTATO/W8_STATIC_INVARIANT, W9_STALE_TAINT_FLOW, W10_UPGRADE_STORAGE_MISMATCH). W1_UNCHECKED_SHARED_OBJECT and W4_LAG_WINDOW_BREAKER match. W11 absent from Arrow (as documented: 'W11 OFFEN'). Recorded strictly as observed drift; no rename performed.",
+      "W11_separate_predicate": "W11_PUBLIC_PACKAGE_ENTRY documented as a separate predicate (not part of Arrow W1..W10) -> measured: absent from Arrow."
+    }
+  },
+  "ladybug_db_inventory": {
+    "status": "MEASURED (ladybug 0.24.1 read_only=True)",
+    "tables_total": 73,
+    "node_tables": 39,
+    "rel_tables": 34,
+    "table_counts": {
+      "ersin5": {
+        "AstNode": 1611733,
+        "AST_CHILD": 1610966,
+        "CfgBlock": 4374,
+        "CFG_OF_FUNCTION": 4374,
+        "CFG_NEXT": 383,
+        "L2WTargetNode": 79460,
+        "DomainPatternNode": 58454,
+        "CpgNode": 33280,
+        "SophiaEpisode": 5425,
+        "MultiDefectComboNode": 4856,
+        "FunctionNode": 4217,
+        "AST_OF_FUNCTION": 3996,
+        "DATA_DEP": 361,
+        "MovyFunctionNode": 220,
+        "PRODUCER_TO_PROPAGATOR": 107,
+        "PROPAGATOR_TO_MONETIZER": 99,
+        "PropertySpecTemplateNode": 50,
+        "ProtocolNode": 42,
+        "EconomicNode": 35,
+        "DefectClass30": 30,
+        "SharedObjectNode": 22,
+        "CogneeFeedbackNode": 21,
+        "CalibrationPairNode": 16,
+        "ProgramNode": 15,
+        "DualGraphNode": 11,
+        "DualGraphEdge": 6,
+        "StateObjectNode": 5,
+        "MigrationReceiptNode": 3,
+        "UPGRADED_FROM": 3,
+        "VerifiedBounty": 2,
+        "StoreProvenanceNode": 2,
+        "KnowledgeDecisionNode": 1,
+        "TaintFlow": 1,
+        "TAINT_SOURCE_OF": 1,
+        "TAINT_SINKS_INTO": 1,
+        "TAINT_REACHES": 1
+      },
+      "eb": {
+        "AstNode": 1611733,
+        "AST_CHILD": 1610966,
+        "CfgBlock": 4374,
+        "CFG_OF_FUNCTION": 4374,
+        "CFG_NEXT": 383,
+        "L2WTargetNode": 79460,
+        "DomainPatternNode": 58454,
+        "CpgNode": 33280,
+        "SophiaEpisode": 5425,
+        "MultiDefectComboNode": 4856,
+        "FunctionNode": 4217,
+        "AST_OF_FUNCTION": 29015582,
+        "DATA_DEP": 361,
+        "MovyFunctionNode": 220,
+        "PRODUCER_TO_PROPAGATOR": 0,
+        "PROPAGATOR_TO_MONETIZER": 0,
+        "PropertySpecTemplateNode": 50,
+        "ProtocolNode": 42,
+        "EconomicNode": 5,
+        "DefectClass30": 30,
+        "SharedObjectNode": 22,
+        "CogneeFeedbackNode": 21,
+        "CalibrationPairNode": 16,
+        "ProgramNode": 15,
+        "DualGraphNode": 11,
+        "DualGraphEdge": 6,
+        "StateObjectNode": 5,
+        "MigrationReceiptNode": 3,
+        "UPGRADED_FROM": 3,
+        "VerifiedBounty": 2,
+        "StoreProvenanceNode": 2,
+        "KnowledgeDecisionNode": 1,
+        "TaintFlow": 1,
+        "TAINT_SOURCE_OF": 1,
+        "TAINT_SINKS_INTO": 1,
+        "TAINT_REACHES": 1
+      }
+    },
+    "measured_zero_tables": [
+      "SecurityProperty",
+      "StructNode",
+      "CallsEdge",
+      "ExecutionRunNode",
+      "MutatesSharedEdge",
+      "RequiresCapEdge",
+      "PATTERN_MATCHES_CPG",
+      "CpgIngestionStateNode",
+      "VerificationNode",
+      "DefectClassNode",
+      "MovyModuleNode",
+      "MissionTripletNode",
+      "CPG_IMPLEMENTS_PROGRAM",
+      "CHECKS_SENDER",
+      "ExecutionNode",
+      "MovyDefinesStructEdge",
+      "CpgVectorNode",
+      "GUARDS",
+      "ContractNode",
+      "PropertySpecNode",
+      "READS_FEED",
+      "CausalChainEdge",
+      "WRITES_SHARED",
+      "HypothesisNode",
+      "CALLS",
+      "MovyCallsEdge",
+      "CPG_ACQUIRES",
+      "CPG_CALLS",
+      "TESTS_PROPERTY",
+      "TAKES_CAP",
+      "WRAPS_OBJECT",
+      "VerifiedByEdge",
+      "MovyStructNode",
+      "MoveModuleNode",
+      "CALLS_CPG",
+      "PINNED_TO",
+      "L2_EVIDENCE_FOR"
+    ],
+    "vm_divergence": {
+      "AST_OF_FUNCTION": "ersin5=3996 vs eb=29015582 (large divergence)",
+      "PRODUCER_TO_PROPAGATOR": "ersin5=107 vs eb=0",
+      "PROPAGATOR_TO_MONETIZER": "ersin5=99 vs eb=0",
+      "EconomicNode": "ersin5=35 vs eb=5"
+    },
+    "note": "Ladybug DB already merges AST (AstNode/AST_CHILD), CFG (CfgBlock/CFG_OF_FUNCTION/CFG_NEXT), CPG (CpgNode/CPG_*), DATA_DEP, TAINT_* (SOURCE_OF/SINKS_INTO/REACHES), UPGRADED_FROM, L2WTargetNode (W-targets), DualGraph, Sophia, Cognee, Domain, DefectClass30 + migration-receipt/provenance nodes. 37 tables present-but-MEASURED_ZERO (NOT missing)."
+  },
+  "sophia_cognee_sqlite": {
+    "status": "MEASURED (sqlite3 ?mode=ro)",
+    "repo_asi_arch_memory_db": {
+      "path": "/srv/shadow/prod/repo/data/memory/asi_arch_memory.db",
+      "size_bytes": 6950912,
+      "tables_total": 15,
+      "counts": {
+        "sophia_episodes": 5418,
+        "sophia_episode_provenance": 0,
+        "cognee_telemetry_events": 5887,
+        "cognee_fp_penalties": 25,
+        "strategy_bandit_state": 1,
+        "strategy_bandit_history": 4,
+        "verified_findings_v4": 3185,
+        "graph_nodes": 261,
+        "graph_edges": 168,
+        "domain_patterns": 101,
+        "propertyspec_templates": 20,
+        "calibration_pairs": 16,
+        "multi_defect_combinations": 489,
+        "sync_telemetry": 1,
+        "sqlite_sequence": 1
+      }
+    },
+    "data_asi_arch_memory_db_small": {
+      "path": "/srv/shadow/prod/data/memory/asi_arch_memory.db",
+      "size_bytes": 45056,
+      "present_on": [
+        "ersin5"
+      ],
+      "counts": {
+        "sophia_episodes": 1,
+        "sophia_episode_provenance": 1,
+        "cognee_telemetry_events": 3,
+        "strategy_bandit_history": 3,
+        "strategy_bandit_state": 1
+      }
+    },
+    "sophia_anti_loop_db": {
+      "path": "/srv/shadow/prod/repo/data/memory/sophia_anti_loop.db",
+      "size_bytes": 36864,
+      "counts": {
+        "sophia_episodes": 3,
+        "graph_nodes": 0,
+        "graph_edges": 0
+      }
+    },
+    "cognee_ecl_files": {
+      "paths": [
+        "/srv/shadow/prod/repo/data/memory/cognee_feedback.json (12618 B)",
+        "/srv/shadow/prod/repo/data/memory/cognee_memory.json (675 B)"
+      ],
+      "present_in_data_memory_dir": false,
+      "note": "Cognee ECL JSON lives under repo/data/memory, NOT data/memory."
+    }
+  },
+  "neo4j_l3": {
+    "container_state": {
+      "status": "MEASURED (this run)",
+      "eb_vm2": "no Neo4j port (7687/7474), no neo4j process, no docker -> NOT running on EB VM2",
+      "ersin5_vm2": "no Neo4j port/process observed on VM2",
+      "lan_pc": "Neo4j :17687 read-only per OC16 (not contacted this run)",
+      "mcp_neo4j_openclaw_ro": "DOWN this run (dial tcp 127.0.0.1:17687 connection refused)"
+    },
+    "filled_state": {
+      "status": "HYPOTHESIZED (from docs) - NOT re-measured this run",
+      "documented": "Plane1 FunctionNode 12458; DualGraphNode 809; dual-graph projection stream 212 rows (MEASURED)"
+    },
+    "rule": "container_healthy != graph_filled; both reported separately. This run: container NOT running on either VM2; L3 node/edge counts NOT re-measured (only the 212-row Arrow projection is MEASURED)."
+  },
+  "leontief_ucb": {
+    "status": "MEASURED (files) / HYPOTHESIZED (runtime)",
+    "leontief_atlas_priors_arrow_rows": 36,
+    "recommended_arm_all_null": true,
+    "jetson_receipt": {
+      "ersin5": {
+        "generation": 1798650313,
+        "generation_id": "gen-341905794-ffa0ce4a4baf328a",
+        "checkpoint_seq": 341905794,
+        "delivered_at_utc": "2026-12-30T17:05:13Z",
+        "arrow_rows": 196,
+        "node_count": 29196,
+        "nnz": 112182,
+        "mrr_combined_8op": 0.986957,
+        "arrow_sha256": "d4f8af134d6b85b670495a45b162645f9a338aa65ee3d1c2c4a10109effe12f6",
+        "source_host": "or@192.168.178.36"
+      },
+      "eb": {
+        "generation": 1798666784,
+        "generation_id": "gen-341905794-9237d89e52ae7f3d",
+        "checkpoint_seq": 341905794,
+        "delivered_at_utc": "2026-12-30T21:39:44Z",
+        "arrow_rows": 196,
+        "node_count": 29196,
+        "nnz": 112182,
+        "mrr_combined_8op": 0.986957,
+        "arrow_sha256": "f7b5639a4654c3dca9402817a0472ad41f5fea6a020416b9383090c46f7aa617",
+        "source_host": "or@192.168.178.36"
+      }
+    },
+    "ucb_assignments": {
+      "eb_bus_tables": [
+        "leontief_ucb1_assignment",
+        "leontief_ucb1_receipt",
+        "leontief_ucb1_generation"
+      ],
+      "note": "HYPOTHESIZED (from pkg167 readback of /srv/shadow/prod/ipc/shadow_ipc_bus.sqlite3 on VM2)"
+    }
+  },
+  "generations": {
+    "status": "MEASURED",
+    "ladybug_write_generation": {
+      "committed_generation": 5,
+      "updated_epoch": 1798633243.4789863,
+      "identical_on_both_vms": true
+    },
+    "eb_write_owner": {
+      "generation": 5,
+      "owner_pid": 2754171,
+      "commits": 0,
+      "ticket": "000000000004.0403070247ce414aa1e7e74a108fb97d.ticket"
+    },
+    "jetson_basis_generations": {
+      "ersin5": 1798650313,
+      "eb": 1798666784
+    },
+    "generation_match": {
+      "write_generation_match_both_vms": true,
+      "jetson_basis_generation_match": false
+    }
+  },
+  "memory_path_split": {
+    "status": "MEASURED",
+    "ersin5_vm2": {
+      "/srv/shadow/prod/data/memory": "graph ring (Ladybug/Helix/Graphnosis/PUMA/dual_graph/leontief/kuzu+lbug arrow/shadow_pgq/asi_arch_memory.db small)",
+      "/srv/shadow/prod/repo/data/memory": "repo-committed memory (asi_arch_memory.db 6.9MB, cognee_feedback.json, cognee_memory.json, sophia_anti_loop.db, bigquery_property_graph.sql, dual_graph_verification_report.json, graphnosis.gai, leontief priors, move_rules.metta, multi_graph_sync_ledger.json, shadow_ipc/, sync_delta_log.jsonl, verified_findings_ledger.jsonl)",
+      "/srv/shadow/prod/data/knowledge_stores": "present but EMPTY subdirs",
+      "/srv/shadow/prod/repo/data/knowledge_stores": "FILLED (5 stores)"
+    },
+    "eb_vm2": {
+      "/srv/shadow/prod/data/memory": "graph ring (no asi_arch_memory.db, no backups)",
+      "/srv/shadow/prod/repo/data/memory": "HYPOTHESIZED present (repo tree present)",
+      "/srv/shadow/prod/data/knowledge_stores": "ABSENT",
+      "/srv/shadow/prod/repo/data/knowledge_stores": "FILLED (5 stores)"
+    },
+    "rule": "data/memory = active graph ring; repo/data/memory = repo-committed knowledge/memory. Cognee+Sophia DB (6.9MB) live under repo/data/memory, NOT data/memory."
+  },
+  "kuzu_to_ladybug_migration": {
+    "status": "HYPOTHESIZED (contract) + MEASURED (target inventory)",
+    "policy": "ADDITIVE migration only. Kuzu L1/L2 is migration-mandatory inventory / read-only reference; LadybugDB v0.24 is the target. NO deletion, NO reset, NO kuzu_db/kuzu_cpg.db/kuzu_l2_db/asi_arch_memory.db removal (F-27/F-28).",
+    "source_kuzu": {
+      "kuzu_l1": "data/memory/kuzu_db (18 Node + 18 Rel, historical)",
+      "kuzu_l2": "movy_engine/kuzu_l2_db (9 Node + 9 Rel)",
+      "kuzu_cpg": "data/memory/kuzu_cpg.db (13 Node + 13 Rel)",
+      "kuzu_named_arrow": "/srv/shadow/prod/data/memory/kuzu_l2_w1_w10.arrow (byte-identical to lbug_l2_w1_w10.arrow per VM)"
+    },
+    "target_ladybug": {
+      "db": "ladybug_cpg_v27.lbug (73 tables: 39 Node + 34 Rel, MEASURED)",
+      "covers": [
+        "AST (AstNode/AST_CHILD/AST_OF_FUNCTION)",
+        "CFG (CfgBlock/CFG_OF_FUNCTION/CFG_NEXT)",
+        "CPG (CpgNode/CPG_CALLS/CPG_ACQUIRES/CPG_IMPLEMENTS_PROGRAM)",
+        "DataDep (DATA_DEP)",
+        "Taint (TaintFlow/TAINT_SOURCE_OF/TAINT_SINKS_INTO/TAINT_REACHES)",
+        "UPGRADED_FROM",
+        "W1..W10 (L2WTargetNode 79460)",
+        "cognitive nodes (SophiaEpisode, CogneeFeedbackNode, DomainPatternNode, DualGraphNode, DefectClass30, PropertySpecTemplateNode, CalibrationPairNode, MultiDefectComboNode)",
+        "migration/provenance (MigrationReceiptNode 3, StoreProvenanceNode 2, CpgIngestionStateNode 0, KnowledgeDecisionNode 1)"
+      ]
+    },
+    "reader_parity": {
+      "source_reader": "Kuzu (legacy) reader",
+      "target_reader": "ladybug 0.24.1 read_only=True (MEASURED OPEN_OK) + pyarrow for Arrow",
+      "parity_status": "HYPOTHESIZED - row-count parity between source Kuzu and target Ladybug not re-measured this run (Kuzu DBs not opened); only target counts are MEASURED"
+    }
+  },
+  "pipeline": {
+    "status": "HYPOTHESIZED (wiring from pkg167/pkg174) + partial MEASURED (files)",
+    "stages": [
+      {
+        "stage": "Rust decompile / v7-IR",
+        "evidence": "vm2_static-decompile-loop.service (running); revela 1.0.0 (v6 ok, v7 fallback); disassembled_v7/*.mv.asm"
+      },
+      {
+        "stage": "Python normalization",
+        "evidence": "edge_memory/tree_sitter_move_ingest.py; scripts/ops/movy_repo_info_graph_adapter.py; static_kuzu_facts.jsonl"
+      },
+      {
+        "stage": "Graph targets",
+        "evidence": "Ladybug (ladybug_cpg_v27.lbug MEASURED), Neo4j L3 (NOT running this run), Sophia (asi_arch_memory.db MEASURED), Cognee (cognee_feedback.json), Helix (helix_graph_vector.sqlite3 MEASURED 313/217)"
+      },
+      {
+        "stage": "Leontief / UCB",
+        "evidence": "leontief_atlas_priors.arrow MEASURED (36 rows, arm=null); leontief_ucb1_* bus tables on VM2 (HYPOTHESIZED)"
+      },
+      {
+        "stage": "Assignments",
+        "evidence": "corpus assigned_primary_tool/assigned_secondary_tool fields (MEASURED in corpus schema); UCB assignment tables (HYPOTHESIZED)"
+      }
+    ]
+  },
+  "framework_completeness_matrix": {
+    "status": "HYPOTHESIZED (from config/frameworks.json + docs/reports/2026-12-30-pkg167 + 2026-12-30-pkg174)",
+    "config_frameworks_json_entries_15": [
+      {
+        "id": "movy",
+        "required": true,
+        "classification": "LIVE",
+        "reason": "0.0.4 on VM1 (10 workers); 4/10 subcommands RC=101/blocked"
+      },
+      {
+        "id": "sui-prover",
+        "required": true,
+        "classification": "PARTIAL",
+        "reason": "1.5.3 installed; last run rc=2/PROVER_TIMEOUT, 0 verified targets"
+      },
+      {
+        "id": "boogie",
+        "required": true,
+        "classification": "LIVE",
+        "reason": "3.5.8.0 real VC generation + counterexample"
+      },
+      {
+        "id": "certora-cvlm",
+        "required": true,
+        "classification": "MISSING",
+        "reason": "BLOCKED_BY_MISSING_CERTORA_PROVER (wrapper exit 127)"
+      },
+      {
+        "id": "cvc5",
+        "required": true,
+        "classification": "LIVE",
+        "reason": "1.4.2 sat/unsat/model verified"
+      },
+      {
+        "id": "z3",
+        "required": true,
+        "classification": "LIVE",
+        "reason": "4.11.2/4.13.4 sat/unsat verified"
+      },
+      {
+        "id": "revela",
+        "required": true,
+        "classification": "LIVE",
+        "reason": "1.0.1-alpha decompiles v6; v7 BAD_MAGIC"
+      },
+      {
+        "id": "movescanner",
+        "required": true,
+        "classification": "PARTIAL",
+        "reason": "1.1.3 v6 ok; v7 UNSUPPORTED_BYTECODE_V7 fallback"
+      },
+      {
+        "id": "skry",
+        "required": true,
+        "classification": "LIVE",
+        "reason": "382f9cf2 SKRY_NO_LLM=1, 62 real violations on decompiled"
+      },
+      {
+        "id": "knowdit",
+        "required": true,
+        "classification": "PARTIAL",
+        "reason": "binary byte-identical to move-scanner on VM2; binary MISSING on VM2; Neo4j import skipped"
+      },
+      {
+        "id": "rex",
+        "required": true,
+        "classification": "MISSING",
+        "reason": "binary:null; repo/revision unresolved"
+      },
+      {
+        "id": "ityfuzz",
+        "required": true,
+        "classification": "PARTIAL",
+        "reason": "CLI ok, runtime UNKNOWN_VERSION on Move v6/v7"
+      },
+      {
+        "id": "parallax",
+        "required": true,
+        "classification": "LIVE",
+        "reason": ":9002/:9005/:9006 listening, real fork tx effects"
+      },
+      {
+        "id": "sui-move-lint",
+        "required": true,
+        "classification": "LIVE",
+        "reason": "sui 1.69.1 --offline --lint"
+      },
+      {
+        "id": "belobog",
+        "required": false,
+        "classification": "EXCLUDED",
+        "reason": "Zero-Belobog (F-27/F-28); 0 executions"
+      }
+    ],
+    "dependency_components_21": {
+      "source": "scripts/ops/framework_dependency_matrix.py FRAMEWORK_DECLARATIONS",
+      "names": [
+        "sui",
+        "parallax",
+        "movy",
+        "movy_static_analysis",
+        "movy_fuzz",
+        "movy_adapters",
+        "revela",
+        "skry",
+        "move-scanner",
+        "knowdit",
+        "boogie",
+        "sui-prover",
+        "certora-cvlm",
+        "z3",
+        "cvc5",
+        "bitwuzla",
+        "rust_controller",
+        "python_feedback",
+        "ladybug",
+        "leontief_ucb",
+        "jetson_edge"
+      ]
+    },
+    "external_frameworks_live_partial_missing": {
+      "LIVE": [
+        "parallax",
+        "skry",
+        "move_scanner(v6)",
+        "boogie",
+        "sui-move-lint",
+        "revela(v6)",
+        "triple_smt(z3/cvc5/bitwuzla after fix)"
+      ],
+      "PARTIAL": [
+        "sui-prover(0 verified)",
+        "knowdit(missing binary on VM2)",
+        "move_scanner(v7 unsupported)",
+        "revela(v7 unsupported)",
+        "tree-sitter(lib missing; CPG ingest ERROR)"
+      ],
+      "MISSING": [
+        "certora-cvlm(no prover/key)",
+        "ityfuzz(runtime blocked)",
+        "knowdit(binary missing on VM2)"
+      ],
+      "reasons_source": "docs/reports/2026-12-30-pkg167-framework-wiring-audit.json + 2026-12-30-pkg174-vm2-frameworks-live.json"
+    }
+  },
+  "crate_matrix": {
+    "status": "MEASURED (code) + HYPOTHESIZED (counts)",
+    "bound_local_crates": {
+      "count": 28,
+      "evidence": "rust_controller/src/lib.rs:79 bound_local_crates_count()->28; test asserts 28 (F-27)",
+      "monitor_module": "rust_controller/src/lib.rs:21 pub mod monitor;"
+    },
+    "workspace_members": {
+      "count_listed": 27,
+      "detail": "16 crates/* + 5 adapters/* + 6 agents/* (Cargo.toml [workspace] members)",
+      "note": "27 listed members vs bound_local_crates_count()==28 (invariant counts one extra, likely rust_controller/monitor); discrepancy recorded as HYPOTHESIZED"
+    },
+    "movy_crates_10": [
+      "movy",
+      "movy-analysis",
+      "movy-aptos",
+      "movy-fork-tests",
+      "movy-fuzz",
+      "movy-replay",
+      "movy-static-analysis",
+      "movy-sui",
+      "movy-sui-stds",
+      "movy-types"
+    ],
+    "movy_adapter_crates_7": [
+      "movy_adapter_dof",
+      "movy_adapter_flash",
+      "movy_adapter_graph",
+      "movy_adapter_oracles",
+      "movy_adapter_orchestrator",
+      "movy_adapter_sequence",
+      "movy_adapter_smt"
+    ]
+  },
+  "maps_and_graph_models": {
+    "maps_4": {
+      "status": "HYPOTHESIZED (docs/00-MASTER-ARCHITECTURE-PLAN.md §3.2)",
+      "list": [
+        "Map1 Program Map",
+        "Map2 State Map",
+        "Map3 Economic Map",
+        "Map4 Causal Map"
+      ]
+    },
+    "graph_models_8": {
+      "status": "HYPOTHESIZED (plan §49.4.3 / Diagramm 5)",
+      "list": [
+        "1 AST Graph",
+        "2 CFG Block Graph",
+        "3 DFG Variable Graph",
+        "4 Kuzu/Ladybug CPG (29196 documented)",
+        "5 L2 W1..W11",
+        "6 Dual-Graph Neo4j/DuckPGQ",
+        "7 HDC 4096-bit (Helix)",
+        "8 3-Layer Supra-DIIM Leontief"
+      ],
+      "measured_note": "Ladybug CpgNode=33280 (MEASURED) vs documented 29196; DualGraphNode=11 in Ladybug; Helix 313 nodes (MEASURED)"
+    },
+    "cognitive_ring_8_layers": {
+      "status": "HYPOTHESIZED (OC16-PROJECT.md)",
+      "list": [
+        "LadybugDB v0.24",
+        "Sophia III",
+        "Cognee ECL",
+        "HelixDB",
+        "PUMA",
+        "Graphnosis",
+        "Neo4j L3 Dual-Graph",
+        "BigQuery/Cosmos/Foundry IQ (373740 + 5 knowledge stores)"
+      ]
+    }
+  },
+  "validator_contract": {
+    "script": "scripts/ops/validate_g0_graph_data_manifest.py",
+    "mode": "READ-ONLY on the target VM (no DB/service mutation)",
+    "checks": [
+      "expected files exist",
+      "sha256 match (volatile -> DRIFT, non-volatile -> FAIL)",
+      "corpus JSONL line count == 373740",
+      "Arrow reader (pyarrow) row counts + W11 absence",
+      "canonical paths exist",
+      "generation match (write.generation + jetson receipt)"
+    ],
+    "semantics": {
+      "PASS": "matches expected",
+      "FAIL": "present but mismatched (non-volatile)",
+      "DRIFT": "present but mismatched (volatile live artifact; informational)",
+      "MISSING": "entity absent on host",
+      "MEASURED_ZERO": "entity present, count 0",
+      "EXPECTED_ABSENT": "documented as absent (e.g. W11)",
+      "SKIPPED": "reader unavailable"
+    },
+    "invariant": "reports missing != measured_zero explicitly"
+  },
+  "E1_E2_E3": {
+    "E1": "read-only live reads in this run",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "mainnet_transactions": 0
+  }
+}

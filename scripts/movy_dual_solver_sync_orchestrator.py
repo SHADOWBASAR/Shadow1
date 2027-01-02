@@ -6842,7 +6842,12 @@ def _main():
         return
 
     if op == "probe_ladybug_ro":
-        engine = LadybugGraphEngine(db_path, read_only=True, buffer_pool_mb=128, max_num_threads=1)
+        # Use the same bounded resolver as the writer.  The production CPG
+        # store needs the configured 4..8 GiB metadata/read headroom; a fixed
+        # 128 MiB probe can fail with a full buffer pool even though the
+        # writer committed successfully.  Explicit small test/probe values
+        # remain supported by LadybugGraphEngine itself.
+        engine = LadybugGraphEngine(db_path, read_only=True, max_num_threads=1)
         try:
             print(json.dumps({"ok": True, "mode": "read_only_verified", "counts": engine.count_summary()}))
         finally:
@@ -6868,6 +6873,21 @@ def _ladybug_write_subproc_timeout_default() -> float:
         return float(raw) if raw else 900.0
     except ValueError:
         return 900.0
+
+
+def _ladybug_ro_probe_timeout_default() -> float:
+    """Bounded read-only Ladybug probe budget for large production stores.
+
+    The legacy 15-second Kùzu budget is not sufficient for a cold Ladybug
+    reader opening a several-hundred-MiB CPG store. Keep this separate from
+    the legacy Kùzu timeout and retain a hard upper bound.
+    """
+    raw = os.environ.get("SHADOW_LADYBUG_RO_PROBE_TIMEOUT", "").strip()
+    try:
+        value = float(raw) if raw else 120.0
+    except ValueError:
+        value = 120.0
+    return max(15.0, min(3600.0, value))
 
 
 def _run_ladybug_isolated_subprocess(
@@ -6911,7 +6931,10 @@ def _run_ladybug_isolated_subprocess(
 
 
 def _probe_ladybug_readonly_counts(db_path: str) -> dict:
-    res = _run_ladybug_isolated_subprocess("probe_ladybug_ro", {"db_path": db_path}, timeout_secs=15.0)
+    res = _run_ladybug_isolated_subprocess(
+        "probe_ladybug_ro", {"db_path": db_path},
+        timeout_secs=_ladybug_ro_probe_timeout_default(),
+    )
     if res.get("ok") is True:
         return {"mode": "read_only_verified", "counts": res.get("counts", {})}
     return {"mode": res.get("mode") or "probe_failed", "counts": res.get("counts", {}), "error": res.get("error")}
@@ -8189,7 +8212,7 @@ def sync_movy_graphs_to_neo4j_and_kuzu(
                 "l2_rows": l2_rows,
                 "ipc_root": SHM_IPC,
             },
-            timeout_secs=30.0,
+            timeout_secs=_ladybug_write_subproc_timeout_default(),
         )
         ladybug_synced = ladybug_res.get("ok") is True
         ladybug_stats = {key: value for key, value in ladybug_res.items() if key != "ok"}
@@ -14466,7 +14489,7 @@ def ingest_revela_decompiled_into_kuzu_cpg(
                 "cpg_bundle": bundle,
                 "ipc_root": str(ipc_root),
             },
-            timeout_secs=45.0,
+            timeout_secs=_ladybug_write_subproc_timeout_default(),
         )
         arrow_stats = ladybug_res.get("arrow_stats") or {}
         published = bool(
@@ -15103,6 +15126,168 @@ def should_run_master_env_hydration_tick(node_role: str, last_tick_ts: float, no
     return (float(now_ts) - float(last_tick_ts)) >= cadence_s
 
 
+_CPG_NODE_ID_FIELDS = {
+    "cpg_nodes": ("node_id", "cpg_id", "id"),
+    "ast_nodes": ("node_id", "id"),
+    "cfg_blocks": ("block_id", "id"),
+    "taint_flows": ("flow_id", "id"),
+}
+_CPG_EDGE_REFERENCE_FIELDS = {
+    "ast_child_edges": {"src": "ast_nodes", "dst": "ast_nodes"},
+    "cfg_next_edges": {"src": "cfg_blocks", "dst": "cfg_blocks"},
+    "data_dep_edges": {"src": "ast_nodes", "dst": "ast_nodes"},
+    "calls_cpg_edges": {"src": "cpg_nodes", "dst": "cpg_nodes"},
+    "cpg_calls_edges": {"src": "cpg_nodes", "dst": "cpg_nodes"},
+    "acquires_edges": {"src": "cpg_nodes", "dst": "cpg_nodes"},
+    "cpg_acquires_edges": {"src": "cpg_nodes", "dst": "cpg_nodes"},
+    "taint_reaches_edges": {
+        "src": "cpg_nodes",
+        "source_node_id": "cpg_nodes",
+        "source_cpg_id": "cpg_nodes",
+        "sink": "cpg_nodes",
+        "sink_node_id": "cpg_nodes",
+        "sink_cpg_id": "cpg_nodes",
+        "flow_id": "taint_flows",
+        "id": "taint_flows",
+    },
+}
+
+
+def _move_package_root_for_cpg(move_file: Path) -> Path:
+    """Return the nearest Move.toml root, with a flat Revela-safe fallback."""
+    source = Path(move_file).resolve()
+    for parent in source.parents:
+        if (parent / "Move.toml").is_file():
+            return parent
+    if source.parent.name.lower() == "sources":
+        return source.parent.parent
+    return source.parent
+
+
+def _namespace_cpg_bundle(bundle: dict[str, Any], namespace: str) -> dict[str, Any]:
+    """Qualify graph identities and references without rewriting Move semantics."""
+    id_maps: dict[str, dict[str, str]] = {}
+    for collection, id_fields in _CPG_NODE_ID_FIELDS.items():
+        mapping: dict[str, str] = {}
+        records = bundle.get(collection) or {}
+        if not isinstance(records, dict):
+            raise TypeError(f"{collection} must be an ID-keyed mapping")
+        for map_key, record in records.items():
+            if not isinstance(record, dict):
+                raise TypeError(f"{collection}[{map_key!r}] must be a mapping")
+            old_id = next(
+                (str(record.get(field) or "").strip() for field in id_fields if record.get(field)),
+                str(map_key),
+            )
+            if not old_id:
+                raise ValueError(f"{collection} contains an empty graph identity")
+            new_id = f"{namespace}::{old_id}"
+            mapping[str(map_key)] = new_id
+            for field in id_fields:
+                value = str(record.get(field) or "").strip()
+                if value:
+                    mapping[value] = new_id
+        id_maps[collection] = mapping
+
+    def map_reference(collection: str, value: Any, field: str) -> str:
+        old_id = str(value or "").strip()
+        if not old_id:
+            return ""
+        try:
+            return id_maps[collection][old_id]
+        except KeyError as exc:
+            raise ValueError(f"unmapped {collection} reference in {field}: {old_id}") from exc
+
+    namespaced: dict[str, Any] = {}
+    for collection, id_fields in _CPG_NODE_ID_FIELDS.items():
+        records_out: dict[str, dict[str, Any]] = {}
+        for map_key, record in (bundle.get(collection) or {}).items():
+            new_id = id_maps[collection][str(map_key)]
+            record_out = dict(record)
+            record_out[id_fields[0]] = new_id
+            for alias in id_fields[1:]:
+                if alias in record_out:
+                    record_out[alias] = new_id
+            if collection in ("ast_nodes", "cfg_blocks") and record_out.get("cpg_node_id"):
+                record_out["cpg_node_id"] = map_reference(
+                    "cpg_nodes", record_out["cpg_node_id"], f"{collection}.cpg_node_id"
+                )
+            if collection == "taint_flows":
+                for field in ("source_node_id", "source_cpg_id", "sink_node_id", "sink_cpg_id"):
+                    if record_out.get(field):
+                        record_out[field] = map_reference(
+                            "cpg_nodes", record_out[field], f"taint_flows.{field}"
+                        )
+                # These are descriptors in the canonical extractor, not CPG IDs. Qualify
+                # the complete value explicitly; never string-replace module/code text.
+                for field in ("source", "sink"):
+                    descriptor = str(record_out.get(field) or "").strip()
+                    if descriptor:
+                        record_out[field] = f"{namespace}::{descriptor}"
+            records_out[new_id] = record_out
+        namespaced[collection] = records_out
+
+    for collection, reference_fields in _CPG_EDGE_REFERENCE_FIELDS.items():
+        edges_out = []
+        for edge in bundle.get(collection) or []:
+            if not isinstance(edge, dict):
+                raise TypeError(f"{collection} entries must be mappings")
+            edge_out = dict(edge)
+            for field, target_collection in reference_fields.items():
+                if field in edge_out:
+                    edge_out[field] = map_reference(
+                        target_collection, edge_out[field], f"{collection}.{field}"
+                    )
+            edges_out.append(edge_out)
+        namespaced[collection] = edges_out
+    return namespaced
+
+
+def _extract_package_scoped_ast_cfg_cpg_bundle(move_files: Sequence[Path]) -> dict[str, Any]:
+    """Extract each Move package independently, then merge collision-free graph IDs."""
+    from edge_memory.kuzu_cpg_engine import _extract_ast_cfg_cpg_bundle
+
+    package_groups: dict[Path, list[Path]] = {}
+    for move_file in move_files:
+        source = Path(move_file).resolve()
+        package_groups.setdefault(_move_package_root_for_cpg(source), []).append(source)
+    ordered_groups = sorted(package_groups.items(), key=lambda item: str(item[0]))
+    if len(ordered_groups) <= 1:
+        # Preserve legacy IDs, Revela behaviour, and extractor return identity for one package.
+        files = ordered_groups[0][1] if ordered_groups else []
+        return _extract_ast_cfg_cpg_bundle(move_files=files)
+
+    merged: dict[str, Any] = {
+        "parser_backend": "",
+        **{collection: {} for collection in _CPG_NODE_ID_FIELDS},
+        **{collection: [] for collection in _CPG_EDGE_REFERENCE_FIELDS},
+        "movy_analysis_items": 0,
+        "treetrace_items": 0,
+        "package_namespaces": {},
+    }
+    parser_backends = set()
+    for package_root, files in ordered_groups:
+        package_key = os.path.normcase(str(package_root))
+        digest = hashlib.sha256(package_key.encode("utf-8")).hexdigest()[:12]
+        slug = re.sub(r"[^A-Za-z0-9_]+", "_", package_root.name).strip("_") or "move_package"
+        namespace = f"PKG_{slug}_{digest}"
+        raw_bundle = _extract_ast_cfg_cpg_bundle(move_files=files)
+        parser_backends.add(str(raw_bundle.get("parser_backend") or "unknown"))
+        scoped = _namespace_cpg_bundle(raw_bundle, namespace)
+        merged["package_namespaces"][str(package_root)] = namespace
+        for collection in _CPG_NODE_ID_FIELDS:
+            overlap = merged[collection].keys() & scoped[collection].keys()
+            if overlap:
+                raise ValueError(f"package namespace collision in {collection}: {sorted(overlap)!r}")
+            merged[collection].update(scoped[collection])
+        for collection in _CPG_EDGE_REFERENCE_FIELDS:
+            merged[collection].extend(scoped[collection])
+        for counter in ("movy_analysis_items", "treetrace_items"):
+            merged[counter] += int(raw_bundle.get(counter) or 0)
+    merged["parser_backend"] = "+".join(sorted(parser_backends))
+    return merged
+
+
 def run_single_pass():
     global _LAST_HYDRATION_TICK_TS
     log("=== RUNNING MOVY & DUAL-SOLVER ORCHESTRATION PASS ===")
@@ -15140,7 +15325,41 @@ def run_single_pass():
             log(f"Warning in run_online_hydration_tick: {hyd_err}")
             hydration_status = {"status": f"ERROR:{hyd_err.__class__.__name__}"}
     proc_status = check_and_monitor_processes()
-    graph_status = sync_movy_graphs_to_neo4j_and_kuzu()
+    move_targets_dir = resolve_move_targets_dir()
+    cpg_bundle: dict[str, Any] | None = None
+    try:
+        from edge_memory.kuzu_cpg_engine import _discover_move_files_for_cpg
+
+        cpg_move_files = _discover_move_files_for_cpg(move_targets_dir)
+        if cpg_move_files:
+            extracted_cpg_bundle = _extract_package_scoped_ast_cfg_cpg_bundle(cpg_move_files)
+            cpg_payload_keys = (
+                "cpg_nodes",
+                "ast_nodes",
+                "cfg_blocks",
+                "taint_flows",
+                "ast_child_edges",
+                "cfg_next_edges",
+                "data_dep_edges",
+                "calls_cpg_edges",
+                "acquires_edges",
+                "taint_reaches_edges",
+            )
+            if any(extracted_cpg_bundle.get(key) for key in cpg_payload_keys):
+                cpg_bundle = extracted_cpg_bundle
+            else:
+                log("[CPG] EMPTY_EXTRACTION: skipping empty CPG handoff; preserving existing graph")
+        else:
+            log("[CPG] NO_MOVE_FILES: skipping empty CPG handoff; preserving existing graph")
+    except Exception as cpg_err:
+        log(
+            f"[CPG] EXTRACTION_FAILED:{cpg_err.__class__.__name__}: {cpg_err}; "
+            "skipping CPG handoff; preserving existing graph"
+        )
+    if cpg_bundle is None:
+        graph_status = sync_movy_graphs_to_neo4j_and_kuzu()
+    else:
+        graph_status = sync_movy_graphs_to_neo4j_and_kuzu(cpg_bundle=cpg_bundle)
     solver_status = inject_smt_witnesses_into_ipc_and_queues()
     if node_role == "gcp_primary_multirole":
         try:
@@ -15151,7 +15370,6 @@ def run_single_pass():
     generate_target_movy_objects()
     generate_target_movy_controls()
     materialize_autocombo_and_elite_ptb_seeds()
-    move_targets_dir = resolve_move_targets_dir()
     try:
         from scripts.knowdit_rex_ityfuzz_graph_engine import scan_all_move_targets_to_ipc
 

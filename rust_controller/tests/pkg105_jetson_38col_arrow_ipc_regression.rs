@@ -12,6 +12,14 @@ fn resolve_test_python() -> String {
         if std::path::Path::new(&p).is_file() {
             return p;
         }
+        // ERSIN5 CI hardening (2026-12-31, CodeRabbit round 3): an explicitly
+        // configured but missing SHADOW_PYTHON_BIN must fail loudly instead of
+        // silently falling back to an arbitrary interpreter.
+        panic!(
+            "SHADOW_PYTHON_BIN is set to {:?} but that file does not exist; point it \
+             at a pyarrow-capable interpreter",
+            p
+        );
     }
     let candidates = [
         "C:/Users/User/Desktop/Shadow1/.venv/Scripts/python.exe",
@@ -204,33 +212,54 @@ with open(sys.argv[1], 'wb') as f:
         .args(["-c", py_script, &arrow_file.to_string_lossy()])
         .output();
 
-    if let Ok(out) = res {
-        if out.status.success() {
-            let bytes = std::fs::read(&arrow_file).expect("read synthetic arrow");
-            let (sha, cp, records) = parse_leontief_atlas_priors_arrow_ipc(&bytes)
-                .expect("parse_leontief_atlas_priors_arrow_ipc on 38-column payload must succeed");
+    // ERSIN5 CI hardening (2026-12-31, CodeRabbit round 3): a missing or failing
+    // pyarrow-capable Python invocation must FAIL this test instead of silently
+    // passing (fail-closed hardening; no gate weakening, no silent skip).
+    let out = match res {
+        Ok(out) => out,
+        Err(err) => panic!(
+            "pkg105 synthetic 38-column Arrow IPC fixture: failed to spawn python \
+             interpreter {:?} (set SHADOW_PYTHON_BIN to a pyarrow-capable \
+             interpreter): {}",
+            py_bin, err
+        ),
+    };
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    assert!(
+        out.status.success(),
+        "pkg105 synthetic 38-column Arrow IPC fixture: python {:?} exited with {:?}; \
+         pyarrow must be importable for this test (see the CI pyarrow gate steps); \
+         stdout: {}; stderr: {}",
+        py_bin,
+        out.status,
+        stdout,
+        stderr
+    );
 
-            assert_eq!(
-                sha.as_deref(),
-                Some("a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90")
-            );
-            assert_eq!(cp, Some(341_905_794));
-            assert_eq!(records.len(), 2);
+    let bytes = std::fs::read(&arrow_file).expect("read synthetic arrow");
+    let (sha, cp, records) = parse_leontief_atlas_priors_arrow_ipc(&bytes)
+        .expect("parse_leontief_atlas_priors_arrow_ipc on 38-column payload must succeed");
 
-            assert_eq!(records[0].doc_package_key, "cetus_clmm");
-            assert_eq!(records[0].module_fn, "pool::flash_swap");
-            assert!((records[0].stage_effort_x - 0.12).abs() < 1e-6);
-            assert!((records[0].adjoint_y - 0.19).abs() < 1e-6);
-            assert!((records[0].bounded_e1_prior - 0.185).abs() < 1e-6);
-            assert_eq!(records[0].modeled_effect_lag_ticks, 1);
+    assert_eq!(
+        sha.as_deref(),
+        Some("a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90")
+    );
+    assert_eq!(cp, Some(341_905_794));
+    assert_eq!(records.len(), 2);
 
-            assert_eq!(records[1].doc_package_key, "navi_prime");
-            assert_eq!(records[1].module_fn, "incentive_v2::entry_borrow");
-            assert!((records[1].stage_effort_x - 0.55).abs() < 1e-6);
-            assert!((records[1].adjoint_y - 1.17).abs() < 1e-6);
-            assert_eq!(records[1].modeled_effect_lag_ticks, 2);
-        }
-    }
+    assert_eq!(records[0].doc_package_key, "cetus_clmm");
+    assert_eq!(records[0].module_fn, "pool::flash_swap");
+    assert!((records[0].stage_effort_x - 0.12).abs() < 1e-6);
+    assert!((records[0].adjoint_y - 0.19).abs() < 1e-6);
+    assert!((records[0].bounded_e1_prior - 0.185).abs() < 1e-6);
+    assert_eq!(records[0].modeled_effect_lag_ticks, 1);
+
+    assert_eq!(records[1].doc_package_key, "navi_prime");
+    assert_eq!(records[1].module_fn, "incentive_v2::entry_borrow");
+    assert!((records[1].stage_effort_x - 0.55).abs() < 1e-6);
+    assert!((records[1].adjoint_y - 1.17).abs() < 1e-6);
+    assert_eq!(records[1].modeled_effect_lag_ticks, 2);
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }

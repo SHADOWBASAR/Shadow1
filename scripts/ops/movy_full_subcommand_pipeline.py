@@ -1,6 +1,15 @@
 #!/usr/bin/env python3
 """SHADOW v26.1 (PKG-133) — Full Multi-Role Movy Non-Fuzz Subcommand Pipeline.
 
+PKG-173 RPC split: RPC-capable movy subcommands are separated across two gRPC
+endpoints. Public hydration/reads/static/export/graphs use
+`MOVY_PUBLIC_SUI_RPC_URL` (`--public-rpc`), while local fork
+execution/replay/patched control use `MOVY_SUI_RPC_URL` (`--rpc`). Priority per
+RPC-capable invocation: explicit flag > environment variable > built-in default.
+`sui trace-tx` is the fixed-client exception: it always uses Movy's built-in
+Sui mainnet GraphQL endpoint and accepts neither RPC flag nor RPC environment
+variable. The local fork endpoint stays loopback-only and is never exposed publicly.
+
 Executes all 9 non-fuzz Movy v0.0.4 subcommands across all 17+ Sui DeFi protocols
 with source-verified CLI flags, zero `|| true` error swallowing, real 8-link
 writeback (per-package `movy_analysis/*.sqlite3`, `ipc_validation_queue`, `static_kuzu_facts.jsonl`,
@@ -44,7 +53,57 @@ except ImportError:  # Windows unit tests
 DEFAULT_CHECKPOINT = 341905794
 DEFAULT_EPOCH = 1302
 DEFAULT_EPOCH_MS = 1793923544619
-DEFAULT_RPC = "http://127.0.0.1:9002"
+
+# PKG-173 clean RPC separation.
+# - PUBLIC (MOVY_PUBLIC_SUI_RPC_URL): public hydration / reads / static analysis /
+#   export / graphs. Default public Sui mainnet gRPC.
+# - FORK (MOVY_SUI_RPC_URL): local fork execution / replay / patched control.
+#   Default local fork gRPC (loopback only; never expose it publicly).
+# - GRAPHQL_FIXED: sui trace-tx. Movy's SuiTraceArgs has no RPC flag and constructs
+#   GraphQlClient::new_mystens(), so neither pipeline RPC value is forwarded.
+# Priority per RPC-capable invocation: an explicit `--rpc` (or `--public-rpc`)
+# flag overrides the environment variable, which overrides the built-in default.
+DEFAULT_PUBLIC_RPC = "https://fullnode.mainnet.sui.io"
+DEFAULT_FORK_RPC = "http://127.0.0.1:9002"
+TRACE_TX_GRAPHQL_URL = "https://graphql.mainnet.sui.io/graphql"
+# Backward-compatible alias kept for callers that imported DEFAULT_RPC directly.
+DEFAULT_RPC = DEFAULT_FORK_RPC
+
+# Which RPC family each movy subcommand must use (PKG-173).
+SUBCOMMAND_RPC_KIND: dict[str, str] = {
+    "sui_test": "PUBLIC",
+    "sui_static_analysis": "PUBLIC",
+    "analysis_export_repo_info": "PUBLIC",
+    "analysis_call_graph": "PUBLIC",
+    "analysis_type_graph": "PUBLIC",
+    "sui_trace_tx": "GRAPHQL_FIXED",
+    "sui_fuzz": "FORK",
+    "sui_fuzz_one": "FORK",
+    "sui_replay_seed": "FORK",
+    "sui_build_deploy": "FORK",
+}
+
+
+def resolve_subcommand_rpc(subcommand: str, public_rpc: str, fork_rpc: str) -> str:
+    """Return the configured gRPC endpoint for legacy routing queries.
+
+    PUBLIC subcommands (hydration/reads/static/export) use the public gRPC; FORK
+    subcommands (execution/replay/patched control) use the local fork gRPC. An
+    unknown subcommand is a hard error. GRAPHQL_FIXED retains its historical
+    public return for API compatibility only: callers must check
+    SUBCOMMAND_RPC_KIND and must never append that value to trace-tx. run_cycle
+    does not call this helper for trace-tx.
+    """
+    kind = SUBCOMMAND_RPC_KIND.get(subcommand)
+    if kind is None:
+        raise ValueError(f"unknown movy subcommand rpc kind: {subcommand}")
+    if kind == "PUBLIC":
+        return public_rpc
+    if kind == "FORK":
+        return fork_rpc
+    if kind == "GRAPHQL_FIXED":
+        return public_rpc
+    raise ValueError(f"unsupported movy subcommand transport: {kind}")
 
 # Canonical 17+ Sui Mainnet DeFi Protocol Package IDs (strictly excluding 0x1/0x2/0x3 stdlib)
 CANONICAL_PROTOCOL_PACKAGES: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -733,6 +792,7 @@ def build_subcommand_args_build_deploy(
 
 
 def build_subcommand_args_trace_tx(movy_bin: str, tx_digest: str) -> list[str]:
+    """Build trace-tx without inert RPC flags; Movy uses fixed mainnet GraphQL."""
     return [movy_bin, "sui", "trace-tx", "-t", tx_digest, "--sequence", "--trace"]
 
 
@@ -850,7 +910,11 @@ def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
             out_dir = sa_out_root / proto
             out_dir.mkdir(parents=True, exist_ok=True)
             cmd = build_subcommand_args_static_analysis(
-                args.movy_bin, args.rpc, args.checkpoint, list(pkg_ids), out_dir
+                args.movy_bin,
+                resolve_subcommand_rpc("sui_static_analysis", args.public_rpc, args.rpc),
+                args.checkpoint,
+                list(pkg_ids),
+                out_dir,
             )
             res = _run_cmd(cmd, timeout_s=90)
             sa_json = out_dir / "static_analysis.json"
@@ -1014,7 +1078,7 @@ def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
     test_res = _run_cmd(
         build_subcommand_args_sui_test(
             args.movy_bin,
-            args.rpc,
+            resolve_subcommand_rpc("sui_test", args.public_rpc, args.rpc),
             args.checkpoint,
             args.epoch,
             args.epoch_ms,
@@ -1067,7 +1131,7 @@ def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
         fo_res = _run_cmd(
             build_subcommand_args_fuzz_one(
                 args.movy_bin,
-                args.rpc,
+                resolve_subcommand_rpc("sui_fuzz_one", args.public_rpc, args.rpc),
                 args.checkpoint,
                 args.epoch,
                 args.epoch_ms,
@@ -1118,6 +1182,8 @@ def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
             )
             results["subcommands"]["sui_trace_tx"] = {
                 "status": "OK" if tt_res["rc"] == 0 else "ERROR",
+                "transport": "GRAPHQL_FIXED",
+                "graphql_url": TRACE_TX_GRAPHQL_URL,
                 "tx_digest": tx_digest,
                 "rc": tt_res["rc"],
                 "duration_s": tt_res["duration_s"],
@@ -1126,6 +1192,8 @@ def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
         else:
             results["subcommands"]["sui_trace_tx"] = {
                 "status": "MISSING_TX_DIGEST",
+                "transport": "GRAPHQL_FIXED",
+                "graphql_url": TRACE_TX_GRAPHQL_URL,
                 "tx_digest": None,
                 "rc": None,
             }
@@ -1140,7 +1208,23 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="SHADOW Full Multi-Role Movy Non-Fuzz Subcommand Pipeline")
     p.add_argument("--role", choices=("vm1_dynamic", "vm2_analysis", "all"), default="all")
     p.add_argument("--movy-bin", default=os.environ.get("SHADOW_MOVY_BIN", "/usr/local/bin/movy"))
-    p.add_argument("--rpc", default=os.environ.get("MOVY_SUI_RPC_URL", DEFAULT_RPC))
+    p.add_argument(
+        "--rpc",
+        default=os.environ.get("MOVY_SUI_RPC_URL", DEFAULT_FORK_RPC),
+        help=(
+            "local fork gRPC for execution/replay/patched control "
+            "(env MOVY_SUI_RPC_URL; default %(default)s)"
+        ),
+    )
+    p.add_argument(
+        "--public-rpc",
+        default=os.environ.get("MOVY_PUBLIC_SUI_RPC_URL", DEFAULT_PUBLIC_RPC),
+        help=(
+            "public gRPC for RPC-capable hydration/reads/static/export "
+            "(trace-tx instead uses fixed GraphQL) "
+            "(env MOVY_PUBLIC_SUI_RPC_URL; default %(default)s)"
+        ),
+    )
     p.add_argument("--checkpoint", type=int, default=DEFAULT_CHECKPOINT)
     p.add_argument("--epoch", type=int, default=DEFAULT_EPOCH)
     p.add_argument("--epoch-ms", type=int, default=DEFAULT_EPOCH_MS)

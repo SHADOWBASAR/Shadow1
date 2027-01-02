@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SHADOW v25.0 — Idempotent Bootstrap for Dual-Azure VMs
-# (shadow-azure-primary 172.191.172.47 & shadow-vm2-replacement 20.83.33.78)
+# (shadow-vm1 azure_primary_multirole 20.7.147.218 & shadow-vm2 azure_heavy_verifier 20.84.49.17 (basar.ersin5))
 # Installs/configures systemd units for OpenClaw node, Rust controller,
 # Movy orchestrator, Leontief/UCB loop, Prometheus :9101 healthcheck,
 # gh CLI, sonarqube-cli (sonar), and GitHub Actions self-hosted runner instructions.
@@ -10,7 +10,7 @@ set -euo pipefail
 SHADOW_ROLE="${SHADOW_NODE_ROLE:-azure_primary_multirole}"
 SHADOW_USER="${SHADOW_USER:-azureuser}"
 SHADOW_ROOT="${SHADOW_ROOT:-/srv/shadow/prod}"
-SHADOW_CURRENT="${SHADOW_CURRENT:-/opt/shadow/current}"
+SHADOW_CURRENT="${SHADOW_CURRENT:-/srv/shadow/prod/repo}"
 SHADOW_IPC_DIR_VAL="${SHADOW_IPC_DIR:-/srv/shadow/prod/ipc}"
 OPENCLAW_GATEWAY_PORT="${OPENCLAW_GATEWAY_PORT:-18789}"
 OPENCLAW_NODE_ID="${OPENCLAW_NODE_ID:-$(hostname -s)}"
@@ -71,11 +71,12 @@ User=${SHADOW_USER}
 WorkingDirectory=${SHADOW_CURRENT}
 Environment=SHADOW_NODE_ROLE=${SHADOW_ROLE}
 Environment=SHADOW_IPC_DIR=${SHADOW_IPC_DIR_VAL}
-Environment=SHADOW_PRIMARY_HOST=172.191.172.47
-Environment=SHADOW_HEAVY_VERIFIER_HOST=20.83.33.78
+Environment=SHADOW_PRIMARY_HOST=20.7.147.218
+Environment=SHADOW_HEAVY_VERIFIER_HOST=20.84.49.17
 Environment=SHADOW_JETSON_HOST=or@192.168.178.36
-Environment=SHADOW_LAN_PC_HOST=ff@192.168.178.41
+Environment=SHADOW_LAN_PC_HOST=ff@192.168.178.61
 Environment=MOVY_SUI_RPC_URL=http://127.0.0.1:9002
+Environment=MOVY_PUBLIC_SUI_RPC_URL=https://fullnode.mainnet.sui.io
 Environment=SUI_GRPC_URL=https://fullnode.mainnet.sui.io:443
 Environment=PYTH_HERMES_URL=https://hermes.pyth.network
 EnvironmentFile=-/srv/shadow/prod/shadow-env
@@ -101,16 +102,17 @@ User=${SHADOW_USER}
 WorkingDirectory=${SHADOW_CURRENT}
 Environment=SHADOW_NODE_ROLE=${SHADOW_ROLE}
 Environment=SHADOW_IPC_DIR=${SHADOW_IPC_DIR_VAL}
-Environment=SHADOW_PRIMARY_HOST=172.191.172.47
-Environment=SHADOW_HEAVY_VERIFIER_HOST=20.83.33.78
+Environment=SHADOW_PRIMARY_HOST=20.7.147.218
+Environment=SHADOW_HEAVY_VERIFIER_HOST=20.84.49.17
 Environment=SHADOW_JETSON_HOST=or@192.168.178.36
-Environment=SHADOW_LAN_PC_HOST=ff@192.168.178.41
+Environment=SHADOW_LAN_PC_HOST=ff@192.168.178.61
 Environment=MOVY_SUI_RPC_URL=http://127.0.0.1:9002
+Environment=MOVY_PUBLIC_SUI_RPC_URL=https://fullnode.mainnet.sui.io
 Environment=SUI_GRPC_URL=https://fullnode.mainnet.sui.io:443
 Environment=PYTH_HERMES_URL=https://hermes.pyth.network
 EnvironmentFile=-/srv/shadow/prod/shadow-env
 EnvironmentFile=-/etc/shadow-audit/shadow-env
-ExecStart=/srv/shadow/venvs/shadow/bin/python3 ${SHADOW_CURRENT}/scripts/movy_dual_solver_sync_orchestrator.py
+ExecStart=/srv/shadow/prod/venv/bin/python3 ${SHADOW_CURRENT}/scripts/movy_dual_solver_sync_orchestrator.py
 KillMode=control-group
 TimeoutStopSec=30
 Restart=on-failure
@@ -123,24 +125,31 @@ EOF
 # 6. shadow-leontief-ucb-loop.service (canonical scripts/leontief_ucb_loop.py -> real multi-graph feedback daemon; no dummy heartbeat)
 ${SUDO} tee "${SYSTEMD_DIR}/shadow-leontief-ucb-loop.service" >/dev/null <<EOF
 [Unit]
-Description=SHADOW Leontief, UCB1 & 9-DB Cognitive Feedback Loop (${SHADOW_ROLE})
+Description=SHADOW Leontief, UCB1 & Multi-Graph Feedback Loop (measured-input producer + canonical dual-graph rehydration)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-User=${SHADOW_USER}
-WorkingDirectory=${SHADOW_CURRENT}
-Environment=SHADOW_NODE_ROLE=${SHADOW_ROLE}
-Environment=SHADOW_IPC_DIR=${SHADOW_IPC_DIR_VAL}
-Environment=SHADOW_MEMORY_DIR=${SHADOW_ROOT}/data/memory
-Environment=SHADOW_FEEDBACK_INTERVAL_SECS=${SHADOW_FEEDBACK_INTERVAL_SECS:-120}
-Environment=PYTHONPATH=${SHADOW_CURRENT}/src:${SHADOW_CURRENT}
+User=azureuser
+Group=azureuser
+# ERSIN5-VM1-LEONTIEF-UNIT / PKG-165 T6 canonical template: VM1/VM2 parity unit
+# for the Leontief UCB loop. Single-role service: runs scripts/leontief_ucb_loop.py
+# only (measured-input producer + canonical dual-graph rehydration, delegating to
+# the multi-graph feedback daemon). Contract source: live VM2 readback 2026-12-31.
+# Activation on a VM is owned by the VM runbook; this file stores no credentials
+# (node-local secrets come from the optional shadow-env file).
 EnvironmentFile=-/srv/shadow/prod/shadow-env
-EnvironmentFile=-/etc/shadow-audit/shadow-env
-ExecStart=/srv/shadow/venvs/shadow/bin/python3 ${SHADOW_CURRENT}/scripts/leontief_ucb_loop.py
-Restart=on-failure
-RestartSec=30
+Environment=SHADOW_DATA_ROOT=/srv/shadow/prod
+Environment=SHADOW_IPC_DIR=/srv/shadow/prod/ipc
+Environment=SHADOW_MEMORY_DIR=/srv/shadow/prod/data/memory
+Environment=PYTHONPATH=/srv/shadow/prod/repo/src:/srv/shadow/prod/repo
+WorkingDirectory=/srv/shadow/prod/repo
+ExecStart=/srv/shadow/prod/venv/bin/python3 /srv/shadow/prod/repo/scripts/leontief_ucb_loop.py
+Restart=always
+RestartSec=15s
+MemoryMax=6G
+Nice=5
 
 [Install]
 WantedBy=multi-user.target

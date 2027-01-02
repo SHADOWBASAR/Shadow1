@@ -1,0 +1,524 @@
+{
+  "schema": "shadow.g0.cloud_quality_inventory.v1",
+  "task_id": "G0-CLOUD-QUALITY-INVENTORY",
+  "generated_at": "2026-12-30T22:54:12+01:00",
+  "cwd": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+  "mode": "READ_ONLY_PLUS_TWO_DOCUMENTS",
+  "verdict": {
+    "status": "G0_OPEN_NO_ACCEPTED_CANDIDATE",
+    "reason": "Es existiert noch kein sauberer Kandidaten-Commit aus origin/main + PKG173 + T8-/ABI-/Manifest-Fixes. Aktuelle CI-Ergebnisse beziehen sich auf andere Revisionen und sind kein G0-Nachweis.",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  },
+  "candidate": {
+    "status": "OPEN_NOT_FROZEN",
+    "origin_main": "a749eb148a20746baa4735f9e6112b9c2d73b4f2",
+    "local_head": "8149e75c8671156eb037bdfd95bece5201c32b4e",
+    "branch": "feat/openclaw-sync",
+    "ahead_of_origin_main": 2,
+    "pkg173_commits": [
+      "0241059f PKG-173: separate Movy public gRPC from local fork RPC",
+      "8149e75c PKG-173: add report for Movy public/fork gRPC split"
+    ],
+    "worktree_status_entries": 559,
+    "worktree_clean": false,
+    "required_additional_content": [
+      "PKG175-T8 Fail-Closed-/False-Promotion-Fix und Tests",
+      "ABI-Seed-Fix inklusive primitivem und objektgebundenem Regressionstest",
+      "Datenmanifest mit Commit, Dateiliste, SHA-256, VM-Identitäten und erwarteten Binaries"
+    ],
+    "warning": "Der aktuelle HEAD und der Dirty-Tree sind nicht als G0-Kandidat freigegeben."
+  },
+  "ci": {
+    "azure_devops": {
+      "organization": "https://dev.azure.com/basarersin5",
+      "project": "shadow",
+      "pipeline_id": 1,
+      "pipeline": "SHADOWBASAR.Shadow1",
+      "agent": {
+        "id": 17,
+        "name": "shadow-vm2-ersin5-ci",
+        "status": "online",
+        "enabled": true,
+        "version": "5.282.0",
+        "os": "Ubuntu 24.04.5 LTS",
+        "pool": "Default"
+      },
+      "builds": [
+        {
+          "id": 18,
+          "status": "completed",
+          "result": "succeeded",
+          "reason": "manual",
+          "branch": "refs/heads/main",
+          "sha": "a749eb148a20746baa4735f9e6112b9c2d73b4f2",
+          "queueTime": "2026-12-30T17:28:59.507488+00:00",
+          "finishTime": "2026-12-30T17:41:00.754539+00:00"
+        },
+        {
+          "id": 17,
+          "status": "completed",
+          "result": "succeeded",
+          "reason": "individualCI",
+          "branch": "refs/heads/main",
+          "sha": "a749eb148a20746baa4735f9e6112b9c2d73b4f2",
+          "queueTime": "2026-12-30T15:44:53.920016+00:00",
+          "finishTime": "2026-12-30T15:51:10.486391+00:00"
+        },
+        {
+          "id": 16,
+          "status": "completed",
+          "result": "succeeded",
+          "reason": "manual",
+          "branch": "refs/heads/feat/openclaw-sync",
+          "sha": "a749eb148a20746baa4735f9e6112b9c2d73b4f2",
+          "queueTime": "2026-12-30T15:35:01.780377+00:00",
+          "finishTime": "2026-12-30T15:43:05.161331+00:00"
+        },
+        {
+          "id": 15,
+          "status": "completed",
+          "result": "failed",
+          "reason": "manual",
+          "branch": "refs/heads/feat/openclaw-sync",
+          "sha": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+          "queueTime": "2026-12-30T12:24:22.829779+00:00",
+          "finishTime": "2026-12-30T12:31:47.547875+00:00"
+        },
+        {
+          "id": 14,
+          "status": "completed",
+          "result": "failed",
+          "reason": "manual",
+          "branch": "refs/heads/feat/openclaw-sync",
+          "sha": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+          "queueTime": "2026-12-30T10:50:18.863362+00:00",
+          "finishTime": "2026-12-30T10:57:55.628972+00:00"
+        },
+        {
+          "id": 11,
+          "status": "completed",
+          "result": "succeeded",
+          "reason": "individualCI",
+          "branch": "refs/heads/main",
+          "sha": "2a3a89a7761a8a665d835f6331652fad0099eedd",
+          "queueTime": "2026-12-30T03:37:55.526294+00:00",
+          "finishTime": "2026-12-30T03:45:11.206794+00:00"
+        },
+        {
+          "id": 13,
+          "status": "completed",
+          "result": "canceled",
+          "reason": "manual",
+          "branch": "refs/heads/main",
+          "sha": "2a3a89a7761a8a665d835f6331652fad0099eedd",
+          "queueTime": "2026-12-30T03:38:30.272687+00:00",
+          "finishTime": "2026-12-30T03:44:57.198661+00:00"
+        },
+        {
+          "id": 9,
+          "status": "completed",
+          "result": "failed",
+          "reason": "individualCI",
+          "branch": "refs/heads/main",
+          "sha": "2b736b31d9ceb0940aed649bc82d95a4e99938b4",
+          "queueTime": "2026-12-30T01:45:54.337641+00:00",
+          "finishTime": "2026-12-30T01:53:02.667889+00:00"
+        },
+        {
+          "id": 7,
+          "status": "completed",
+          "result": "failed",
+          "reason": "individualCI",
+          "branch": "refs/heads/main",
+          "sha": "3325d89356a966024ac1335ef274c990d1117474",
+          "queueTime": "2026-12-30T01:34:30.527035+00:00",
+          "finishTime": "2026-12-30T01:42:01.207785+00:00"
+        },
+        {
+          "id": 5,
+          "status": "completed",
+          "result": "failed",
+          "reason": "manual",
+          "branch": "refs/heads/feat/movy-01-06-integration",
+          "sha": "abaed15d4620fa095aede4ca034e8726b61e8c2f",
+          "queueTime": "2026-12-29T18:18:33.190085+00:00",
+          "finishTime": "2026-12-29T18:24:32.943712+00:00"
+        },
+        {
+          "id": 4,
+          "status": "completed",
+          "result": "failed",
+          "reason": "manual",
+          "branch": "refs/heads/feat/movy-01-06-integration",
+          "sha": "abaed15d4620fa095aede4ca034e8726b61e8c2f",
+          "queueTime": "2026-12-29T18:09:54.995987+00:00",
+          "finishTime": "2026-12-29T18:11:19.066835+00:00"
+        },
+        {
+          "id": 1,
+          "status": "completed",
+          "result": "failed",
+          "reason": "manual",
+          "branch": "refs/heads/feat/movy-01-06-integration",
+          "sha": "abaed15d4620fa095aede4ca034e8726b61e8c2f",
+          "queueTime": "2026-12-29T16:32:25.135448+00:00",
+          "finishTime": "2026-12-29T18:07:53.616150+00:00"
+        }
+      ],
+      "build_18_pool_readback": "Default",
+      "mcp_status": "BLOCKED_INTERACTIVE_LOGIN: Identity 54114890-f049-424c-b360-b1fecee33473 has not been materialized",
+      "timeline_status": "OFFEN: Build-18-Timeline über az rest durch denselben Identitätsfehler blockiert; Gesamtstatus und Pool über az pipelines verifiziert"
+    },
+    "gitlab": {
+      "project": "shadow7780953/Shadow1",
+      "project_id": 90887827,
+      "direct_mcp_status": "AVAILABLE",
+      "pipelines": [
+        {
+          "id": 3264985430,
+          "ref": "feat/movy-01-06-integration",
+          "sha": "a749eb148a20746baa4735f9e6112b9c2d73b4f2",
+          "status": "success",
+          "source": "push",
+          "updated_at": "2026-12-30T15:52:35.215Z"
+        },
+        {
+          "id": 3264941173,
+          "ref": "feat/openclaw-sync",
+          "sha": "a749eb148a20746baa4735f9e6112b9c2d73b4f2",
+          "status": "success",
+          "source": "push",
+          "updated_at": "2026-12-30T15:39:38.508Z"
+        },
+        {
+          "id": 3262635466,
+          "ref": "main",
+          "sha": "2a3a89a7761a8a665d835f6331652fad0099eedd",
+          "status": "success",
+          "source": "api",
+          "updated_at": "2026-12-30T03:43:42.915Z"
+        },
+        {
+          "id": 3262370544,
+          "ref": "main",
+          "sha": "2b736b31d9ceb0940aed649bc82d95a4e99938b4",
+          "status": "success",
+          "source": "api",
+          "updated_at": "2026-12-30T01:51:19.370Z"
+        },
+        {
+          "id": 3262350367,
+          "ref": "main",
+          "sha": "3325d89356a966024ac1335ef274c990d1117474",
+          "status": "failed",
+          "source": "api",
+          "updated_at": "2026-12-30T01:41:29.149Z"
+        },
+        {
+          "id": 3262325959,
+          "ref": "feat/movy-01-06-integration",
+          "sha": "21d7ac57b5ecb7b8880682d334e8c230a74a3b77",
+          "status": "success",
+          "source": "push",
+          "updated_at": "2026-12-30T01:31:04.166Z"
+        },
+        {
+          "id": 3262287369,
+          "ref": "feat/openclaw-sync",
+          "sha": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+          "status": "success",
+          "source": "push",
+          "updated_at": "2026-12-30T01:14:34.099Z"
+        },
+        {
+          "id": 3262241104,
+          "ref": "feat/openclaw-sync",
+          "sha": "928c44e7d2c80371247f506fa039d718da98bb55",
+          "status": "failed",
+          "source": "push",
+          "updated_at": "2026-12-30T00:56:43.630Z"
+        },
+        {
+          "id": 3262229571,
+          "ref": "feat/openclaw-sync",
+          "sha": "bec1e16143bb7e019da5cfd4d198d00af3cd43b7",
+          "status": "failed",
+          "source": "push",
+          "updated_at": "2026-12-30T00:51:26.777Z"
+        },
+        {
+          "id": 3262208658,
+          "ref": "feat/openclaw-sync",
+          "sha": "62e2d397cc53933d70ec55c894e540c25b6465dc",
+          "status": "failed",
+          "source": "push",
+          "updated_at": "2026-12-30T00:36:17.489Z"
+        },
+        {
+          "id": 3261692105,
+          "ref": "feat/openclaw-sync",
+          "sha": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+          "status": "failed",
+          "source": "push",
+          "updated_at": "2026-12-29T21:20:01.828Z"
+        },
+        {
+          "id": 3261692092,
+          "ref": "feat/movy-01-06-integration",
+          "sha": "abaed15d4620fa095aede4ca034e8726b61e8c2f",
+          "status": "success",
+          "source": "push",
+          "updated_at": "2026-12-29T21:20:12.675Z"
+        }
+      ],
+      "verified_job_sets": [
+        {
+          "pipeline_id": 3264985430,
+          "sha": "a749eb148a20746baa4735f9e6112b9c2d73b4f2",
+          "all_10_jobs_success": true
+        },
+        {
+          "pipeline_id": 3264941173,
+          "sha": "a749eb148a20746baa4735f9e6112b9c2d73b4f2",
+          "all_10_jobs_success": true
+        }
+      ],
+      "hard_jobs_success": [
+        "index-and-guards",
+        "multi-graph-and-leontief-parity",
+        "rust-controller-and-crates-verify",
+        "telemetry-ipc-and-atlas-contracts",
+        "shadow-clean-index",
+        "security-and-release-gate"
+      ],
+      "allow_failure_true_jobs_success": [
+        "semgrep-sast",
+        "secret_detection",
+        "gemnasium-dependency_scanning",
+        "gemnasium-python-dependency_scanning"
+      ],
+      "gate_note": "Bei einem Kandidaten müssen auch die allow_failure=true-Jobs einzeln success sein; Pipeline-Aggregat allein reicht nicht.",
+      "overview_discrepancy": "shadow1_ci_overview zeigte veraltete antifalse-group-URLs; die direkte GitLab-MCP-Abfrage auf shadow7780953/Shadow1 ist der aktuelle Readback."
+    },
+    "github": {
+      "repository": "SHADOWBASAR/Shadow1",
+      "cli_auth": "AVAILABLE as SHADOWBASAR",
+      "latest_main_sha": "a749eb148a20746baa4735f9e6112b9c2d73b4f2",
+      "runs": [
+        {
+          "id": 52783880198,
+          "name": "SSOT 5-JSON Auto-Sync",
+          "status": "completed",
+          "conclusion": "failure"
+        },
+        {
+          "id": 52783880155,
+          "name": "CI",
+          "status": "completed",
+          "conclusion": "failure"
+        },
+        {
+          "id": 52783880100,
+          "name": "SHADOW Clean Index Gate",
+          "status": "completed",
+          "conclusion": "failure"
+        }
+      ],
+      "blocker": "The job was not started because your account is locked due to a billing issue.",
+      "interpretation": "EXTERNAL_BILLING_BLOCKER; kein Codefehler und kein grüner Testnachweis"
+    }
+  },
+  "quality": {
+    "coderabbit": {
+      "cli_version": "1.20261221.1",
+      "cli_auth": "OK: SHADOWBASAR, Region US, Advanced (trial), Seat assigned",
+      "mcp": "OK: listRepositories und listPullRequests erfolgreich",
+      "repository_id": "1400818124",
+      "current_oauth_blocker": false,
+      "g0_review_status": "OPEN_NOT_RUN: kein G0-Kandidaten-PR/-Commit und kein commitgebundener Review",
+      "note": "Trial/Plan/OAuth bleibt eine externe Abhängigkeit; ein aktueller OAuth-Blocker wurde nicht reproduziert."
+    },
+    "sonar": {
+      "cli_version": "1.13.1",
+      "keychain_connection": "https://sonarcloud.io, Org shadowbasar-1: Connected",
+      "project_recorded_connection": "https://sonarqube.us, Org shadowbasar",
+      "quality_gate_cli": "BLOCKED: Project SHADOWBASAR_Shadow1 does not exist or not accessible",
+      "public_api_sonarcloud_io": "404",
+      "public_api_sonarqube_us": "404",
+      "docker": "BLOCKED: Docker Desktop Linux Engine npipe nicht erreichbar",
+      "mcp_probe": "NICHT AUSGEFÜHRT: openclaw mcp probe verlangte exklusive Offline-State-Ownership; keine Mutation und kein Gateway-Stopp",
+      "secret_scan": "OFFEN: lokal ohne Docker auf dem Kandidaten erforderlich, 0 Findings",
+      "cloud_quality_gate": "OFFEN/BLOCKED: Projektverbindung und Berechtigung müssen extern korrekt aufgelöst werden"
+    },
+    "azure_repos_gcm": {
+      "read_status": "OK: git ls-remote azure ohne interaktive Anmeldung erfolgreich",
+      "refs": {
+        "main": "2a3a89a7761a8a665d835f6331652fad0099eedd",
+        "feat_openclaw_sync": "0625aec32b465c66bcbb9df7723f041051e42a2e",
+        "feat_movy_01_06_integration": "21d7ac57b5ecb7b8880682d334e8c230a74a3b77"
+      },
+      "current_read_blocker": false,
+      "write_status": "UNVERIFIED_NO_PUSH",
+      "note": "Der zuvor genannte GCM-Blocker ist für Lesen aktuell nicht reproduzierbar. Push bleibt eine externe GCM-/Berechtigungsabhängigkeit und wurde nicht getestet."
+    }
+  },
+  "cloud_fabric": {
+    "subscription": "f0378b3f-2882-43e9-97ee-c07cd45d0ae6",
+    "tenant": "fa8d125a-ecdd-4f88-abd4-377aa1a76090",
+    "resource_group": "rg-shadow-prod",
+    "management_readback": "OK über az resource list mit expliziter Subscription",
+    "azure_mcp_direct": "BLOCKED: ChainedTokenCredential/AADSTS50020 für die Ziel-Tenant; CLI-Management-Readback funktioniert dagegen",
+    "ai_search": {
+      "service": "aisearchshadowhkchd3hcrbvel3u",
+      "index": "shadow1-docs-code-iq",
+      "resource_state": "Succeeded",
+      "development_search_retrieval": "OK",
+      "observed_git_commit": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+      "observed_indexed_at_utc": "2026-12-29T15:47:00.602951+00:00",
+      "live_document_count": null,
+      "live_document_count_status": "OFFEN: Search-Datenebene 401/Interactive authentication needed; historische Zähler nicht als Livewert übernommen",
+      "direct_schema_status": "OFFEN: search_index_get 401 invalid_token"
+    },
+    "foundry": {
+      "resource": "foundryshadowhkchd3hcrbvel3u",
+      "resource_state": "Succeeded",
+      "live_project_resource": "foundryshadowhkchd3hcrbvel3u/shadow-hk-proj",
+      "configured_project_field": "shadow-prod-proj",
+      "project_name_parity": "MISMATCH_OFFEN",
+      "knowledge_index_list": "OFFEN: Request timed out",
+      "foundry_lookup_via_development_search": "OK, Revision 56d5a0b3405e8de6d2ace829f735f929f68fa5b6"
+    },
+    "cosmos": {
+      "account": "cosmosshadowhkchd3hcrbvel3u",
+      "database": "shadow-memory",
+      "resource_state": "Succeeded",
+      "consistency": "Session",
+      "containers": [
+        {
+          "name": "verified_findings",
+          "partition_key": "/evidenceTier",
+          "written_by_current_indexer": false
+        },
+        {
+          "name": "sessions",
+          "partition_key": "/agentId",
+          "written_by_current_indexer": false
+        },
+        {
+          "name": "progress",
+          "partition_key": "/project",
+          "written_by_current_indexer": true
+        },
+        {
+          "name": "code_symbols",
+          "partition_key": "/repo",
+          "written_by_current_indexer": true
+        },
+        {
+          "name": "decisions",
+          "partition_key": "/project",
+          "written_by_current_indexer": true
+        }
+      ],
+      "development_search_sources": "OK; Stichprobe verweist auf code_symbols und Revision 56d5a0b3405e8de6d2ace829f735f929f68fa5b6, indexed_at 2026-12-29T15:51:14.534579+00:00",
+      "live_item_counts": null,
+      "live_item_counts_status": "OFFEN: keine Gesamtzählung aus der Stichprobe abgeleitet"
+    },
+    "reindex_blockers": [
+      "Search-Schreibzugriff ist nicht nachgewiesen (Datenebene 401).",
+      "Der Indexer hat veraltete Default-Subscription/Tenant-Werte; explizite Zielparameter sind Pflicht.",
+      "Der decisions-Datensatz ist hartcodiert als decision-2026-12-29-cloud-fabric-ersin3 mit Ersin3-Titel; vor einem produktiven G0-Reindex ist diese Provenienz zu korrigieren und zu testen.",
+      "AST-Quellparität ist aktuell nicht sauber: source_revision=56d5a0b3 und worktree_dirty=true."
+    ]
+  },
+  "adx": {
+    "status": "OFFEN_NOT_CONFIGURED_IN_ACTIVE_SUBSCRIPTION",
+    "live_clusters_in_subscription": [],
+    "live_query_executed": false,
+    "artifacts": [
+      "bicep/adx_project_index.bicep",
+      "schemas/adx_project_index.schema.json",
+      "config/kusto/adx_project_index_schema.kql",
+      "scripts/indexing/index_shadow_to_adx.py",
+      "scripts/indexing/requirements-adx.txt"
+    ],
+    "database_contract": "shadow_project_index",
+    "tables": [
+      "ProjectDocuments",
+      "ProjectSymbols",
+      "ProjectCallEdges",
+      "ProjectDataflows",
+      "ProjectBlastRadius",
+      "IndexRuns"
+    ],
+    "note": "Bicep/Schema sind vorhanden, aber in der aktiven Subscription wurde kein Microsoft.Kusto/clusters gefunden. Kein Endpoint erfunden und kein Deployment/Query ausgelöst."
+  },
+  "ast_symbols": {
+    "index": "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
+    "source_revision": "56d5a0b3405e8de6d2ace829f735f929f68fa5b6",
+    "source_dirty": true,
+    "counts": {
+      "symbols_catalog_entries": 8432,
+      "call_edges_entries": 140,
+      "dataflow_and_schemas_entries": 27,
+      "blast_radius_view_entries": 13,
+      "rust_controller_src_modules": 39,
+      "bound_local_crates": 35,
+      "bound_in_rust_controller_crates": 28,
+      "movy_workspace_crates": 10,
+      "movy_pub_fns": 499,
+      "sui_prover_workspace_crates": 5,
+      "sui_prover_pub_fns": 1495,
+      "python_sui_audit_workflow_modules": 32,
+      "python_edge_memory_modules": 14,
+      "python_quality_atlas_modules": 9,
+      "python_research_pilot_modules": 13,
+      "active_referenced_scripts": 94
+    },
+    "large_modules_measured": [
+      {
+        "path": "rust_controller/src/main.rs",
+        "lines": 15377,
+        "bytes": 780615
+      },
+      {
+        "path": "edge_memory/sync_unified_multi_graph.py",
+        "lines": 13258,
+        "bytes": 676928
+      },
+      {
+        "path": "scripts/movy_dual_solver_sync_orchestrator.py",
+        "lines": 14170,
+        "bytes": 720590
+      }
+    ],
+    "parser_boundary": "Python nutzt ast.parse; Rust-Deklarationen werden derzeit per Regex erfasst. Die call_edges sind deterministische kuratierte Brücken plus Python-Importe, kein vollständig typaufgelöster Rust-Callgraph.",
+    "g0_parity_status": "OPEN: aktuelle Dirty-/Anchor-Bindung ist kein sauberer Kandidatenbeleg"
+  },
+  "required_gate_set": {
+    "plan": "docs/plans/g0-ci-quality-plan.md",
+    "gates": [
+      "G0.1 sauberer Freeze, Tree-Digest, Datei-/Datenmanifest und F-27/F-28",
+      "G0.2 VM2-Identität, isolierter Checkout und 0 produktive Movy-/DB-/Service-Eingriffe",
+      "G0.3 Rust fmt/Clippy/Check/Test inklusive Controller, Movy und PKG173",
+      "G0.4 fokussierte und vollständige Python-/Graph-Suiten mit echtem RC und JUnit",
+      "G0.5 T8 False-Promotion-, Cross-Node-, Generation-, Pfad- und ABI-Negativtests",
+      "G0.6 Sonar Secrets=0, CodeRabbit Clean, Sonar Cloud nur mit korrekter Verbindung",
+      "G0.7 GitLab und Azure DevOps auf exakt G0_SHA; GitHub Billing separat EXTERNAL_BLOCKED",
+      "G0.8 unabhängige Manifest-/Negativtest-Review und commitgebundene Receipts"
+    ],
+    "current_state": "ALLE_OFFEN_FÜR_DEN_NOCH_ZU_ERZEUGENDEN_G0_SHA"
+  },
+  "actions_not_performed": {
+    "tests_run_by_this_task": false,
+    "credential_or_config_changes": false,
+    "push": false,
+    "reindex": false,
+    "deploy": false,
+    "database_or_graph_resets": false,
+    "mainnet_transactions": 0,
+    "existing_dirty_changes_preserved": true
+  }
+}

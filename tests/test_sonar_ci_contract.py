@@ -1,4 +1,6 @@
+import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -8,6 +10,34 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+# SONARCLOUD-EU-PROJECT-BINDING-RECOVERY (2026-12-31): exact binding contract for
+# the verified SonarCloud EU project. Interface: Sonar config -> CI scanner ->
+# exact EU project. The legacy US binding (sonarqube.us / shadowbasar /
+# SHADOWBASAR_Shadow1) must never return to the scanner interface.
+EXPECTED_SONAR_HOST_URL = "https://sonarcloud.io"
+EXPECTED_SONAR_ORGANIZATION = "shadowbasar-2"
+EXPECTED_SONAR_PROJECT_KEY = "SHADOWBASAR_Shadow12"
+
+_LEGACY_SONAR_HOST = "sonarqube.us"
+_LEGACY_SONAR_PROJECT_KEY = re.compile(r"SHADOWBASAR_Shadow1(?![0-9])")
+_LEGACY_SONAR_ORGANIZATION = re.compile(r"(?<![A-Za-z0-9-])shadowbasar(?![A-Za-z0-9-])")
+_SONAR_INTERFACE_FILES = (
+    "sonar-project.properties",
+    ".sonar-config.json",
+    ".github/workflows/ci.yml",
+    ".github/workflows/shadow-clean-index.yml",
+)
+
+
+def _sonar_properties():
+    properties = {}
+    for line in (ROOT / "sonar-project.properties").read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#") and "=" in stripped:
+            key, value = stripped.split("=", 1)
+            properties[key.strip()] = value.strip()
+    return properties
 
 
 @pytest.fixture(scope="module")
@@ -21,6 +51,7 @@ def test_sonar_runs_on_supported_pushes_and_internal_prs_with_read_permissions(w
         "main",
         "feat/openclaw-sync",
         "feat/movy-01-06-integration",
+        "feat/g0-unified-freeze",
     ]
     assert "pull_request" in workflow["on"]
     assert "pull_request_target" not in workflow["on"]
@@ -29,6 +60,7 @@ def test_sonar_runs_on_supported_pushes_and_internal_prs_with_read_permissions(w
     assert "refs/heads/main" in sonar["if"]
     assert "refs/heads/feat/openclaw-sync" in sonar["if"]
     assert "refs/heads/feat/movy-01-06-integration" in sonar["if"]
+    assert "refs/heads/feat/g0-unified-freeze" in sonar["if"]
     assert "github.event.pull_request.head.repo.full_name == github.repository" in sonar["if"]
     assert sonar["permissions"] == {"contents": "read"}
     assert 0 < sonar["timeout-minutes"] <= 15
@@ -142,3 +174,38 @@ def test_sonar_preflight_requires_an_explicit_server_and_lan_runner(
         assert expected_error in result.stdout
         assert not token or token not in result.stdout
         assert not url or url not in result.stdout
+
+
+def test_sonar_properties_bind_the_scanner_to_the_verified_eu_project():
+    properties = _sonar_properties()
+    assert properties["sonar.projectKey"] == EXPECTED_SONAR_PROJECT_KEY
+    assert properties["sonar.organization"] == EXPECTED_SONAR_ORGANIZATION
+    assert properties["sonar.host.url"] == EXPECTED_SONAR_HOST_URL
+
+
+def test_sonar_cli_config_binds_the_verified_eu_project():
+    config = json.loads((ROOT / ".sonar-config.json").read_text(encoding="utf-8"))
+    project = config["project"]
+    assert project["path"] == "."
+    assert project["region"] == "eu"
+    assert project["projectKey"] == EXPECTED_SONAR_PROJECT_KEY
+    assert project["organization"] == EXPECTED_SONAR_ORGANIZATION
+
+
+def test_ci_scanner_interface_keeps_no_legacy_us_binding():
+    for relative_path in _SONAR_INTERFACE_FILES:
+        interface_text = (ROOT / relative_path).read_text(encoding="utf-8")
+        assert _LEGACY_SONAR_HOST not in interface_text, relative_path
+        assert not _LEGACY_SONAR_PROJECT_KEY.search(interface_text), relative_path
+        assert not _LEGACY_SONAR_ORGANIZATION.search(interface_text), relative_path
+
+
+def test_ci_python_job_executes_this_contract_test(workflow):
+    python_job = workflow["jobs"]["python"]
+    pytest_runs = [
+        step["run"]
+        for step in python_job["steps"]
+        if "python -m pytest" in step.get("run", "")
+    ]
+    assert pytest_runs, "python job has no pytest step"
+    assert any("tests/test_sonar_ci_contract.py" in run for run in pytest_runs)

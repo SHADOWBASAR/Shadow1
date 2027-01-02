@@ -435,3 +435,101 @@ def test_telemetry_discovers_per_package_dbs_without_reading_sqlite(
     assert live_state["movy_analysis_db_paths"] == expected
     for path in (canonical, alpha, beta):
         assert path.read_bytes() == f"telemetry presence {path.name}".encode()
+
+
+# --- PKG-173: public vs local-fork RPC split ------------------------------------
+
+
+def test_pkg173_rpc_split_defaults_without_env(monkeypatch) -> None:
+    monkeypatch.delenv("MOVY_SUI_RPC_URL", raising=False)
+    monkeypatch.delenv("MOVY_PUBLIC_SUI_RPC_URL", raising=False)
+    args = pipe.parse_args(["--role", "all"])
+    assert args.rpc == "http://127.0.0.1:9002"
+    assert args.public_rpc == "https://fullnode.mainnet.sui.io"
+
+
+def test_pkg173_env_overrides_builtin_defaults(monkeypatch) -> None:
+    monkeypatch.setenv("MOVY_SUI_RPC_URL", "http://127.0.0.1:9010")
+    monkeypatch.setenv("MOVY_PUBLIC_SUI_RPC_URL", "https://public.example.invalid")
+    args = pipe.parse_args(["--role", "all"])
+    assert args.rpc == "http://127.0.0.1:9010"
+    assert args.public_rpc == "https://public.example.invalid"
+
+
+def test_pkg173_explicit_flags_beat_env(monkeypatch) -> None:
+    monkeypatch.setenv("MOVY_SUI_RPC_URL", "http://127.0.0.1:9010")
+    monkeypatch.setenv("MOVY_PUBLIC_SUI_RPC_URL", "https://public.example.invalid")
+    args = pipe.parse_args(
+        [
+            "--role",
+            "all",
+            "--rpc",
+            "http://127.0.0.1:9999",
+            "--public-rpc",
+            "https://flag.example.invalid",
+        ]
+    )
+    assert args.rpc == "http://127.0.0.1:9999"
+    assert args.public_rpc == "https://flag.example.invalid"
+
+
+def test_pkg173_subcommand_routing_kinds() -> None:
+    public, fork = "https://public.example.invalid", "http://127.0.0.1:9002"
+    for sub in (
+        "sui_test",
+        "sui_static_analysis",
+        "analysis_export_repo_info",
+        "analysis_call_graph",
+        "analysis_type_graph",
+        "sui_trace_tx",
+    ):
+        assert pipe.resolve_subcommand_rpc(sub, public, fork) == public
+    for sub in ("sui_fuzz", "sui_fuzz_one", "sui_replay_seed", "sui_build_deploy"):
+        assert pipe.resolve_subcommand_rpc(sub, public, fork) == fork
+    import pytest
+
+    with pytest.raises(ValueError):
+        pipe.resolve_subcommand_rpc("sui_unknown_command", public, fork)
+
+
+def test_pkg173_run_cycle_routes_public_reads_and_fork_execution(monkeypatch, tmp_path: Path) -> None:
+    calls: list[list[str]] = []
+
+    def fake_run_cmd(cmd: list[str], timeout_s: int):
+        calls.append(cmd)
+        return {"cmd": cmd, "rc": 0, "duration_s": 0.0, "stdout_tail": "", "stderr_tail": ""}
+
+    monkeypatch.setattr(pipe, "_run_cmd", fake_run_cmd)
+    monkeypatch.setattr(pipe, "discover_compilable_export_packages", lambda *_: [])
+    monkeypatch.setattr(pipe, "discover_real_json_seed_and_env", lambda *_: (None, None, ""))
+    monkeypatch.setattr(pipe, "_discover_tx_digest", lambda *_: None)
+
+    args = pipe.parse_args(
+        [
+            "--role",
+            "all",
+            "--ipc-dir",
+            str(tmp_path / "ipc"),
+            "--runs-dir",
+            str(tmp_path / "runs"),
+            "--targets-root",
+            str(tmp_path / "targets"),
+            "--memory-dir",
+            str(tmp_path / "memory"),
+            "--public-rpc",
+            "https://pub.example.invalid",
+            "--rpc",
+            "http://127.0.0.1:9002",
+        ]
+    )
+    pipe.run_cycle(args)
+
+    def rpc_of(cmd: list[str]) -> str:
+        return cmd[cmd.index("-r") + 1]
+
+    test_cmd = next(c for c in calls if c[1:3] == ["sui", "test"])
+    assert rpc_of(test_cmd) == "https://pub.example.invalid"
+    sa_cmds = [c for c in calls if c[1:3] == ["sui", "static-analysis"]]
+    assert sa_cmds and all(rpc_of(c) == "https://pub.example.invalid" for c in sa_cmds)
+    fo_cmd = next(c for c in calls if c[1:3] == ["sui", "fuzz-one"])
+    assert rpc_of(fo_cmd) == "http://127.0.0.1:9002"

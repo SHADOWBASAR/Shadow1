@@ -30,8 +30,7 @@ import json
 import sys
 import types
 
-import ladybug
-
+import edge_memory.ladybug_graph_engine as ladybug_engine
 from edge_memory.ladybug_graph_engine import (
     CANONICAL_W1_TO_W10_KEYS,
     L2_ARROW_ROW_FIELDS,
@@ -293,6 +292,249 @@ def test_ast_cfg_cpg_bundle_ingest_is_idempotent_and_counted(tmp_path):
         assert reader.count_summary() == after
 
 
+def test_bundle_endpoint_existence_uses_ingest_cache_and_keeps_missing_skips(monkeypatch):
+    bundle = _bundle()
+    written_ids = (
+        set(bundle["cpg_nodes"])
+        | set(bundle["ast_nodes"])
+        | set(bundle["cfg_blocks"])
+        | set(bundle["taint_flows"])
+    )
+    endpoint_lookups = []
+    batch_writes = []
+    db_ids = set()
+    engine = object.__new__(LadybugGraphEngine)
+
+    def fake_exec(query, params=None):
+        if " RETURN n." in query and " LIMIT 1" in query:
+            endpoint_lookups.append((query, dict(params or {})))
+            value = params["v"]
+            return [[value]] if value in db_ids else []
+        if query.lstrip().startswith("UNWIND $rows AS row"):
+            rows = list((params or {}).get("rows") or [])
+            batch_writes.append((query, rows))
+            for row in rows:
+                if "MERGE (c:CpgNode" in query:
+                    db_ids.add(row["cpg_id"])
+                elif "MERGE (a:AstNode" in query:
+                    db_ids.add(row["node_id"])
+                elif "MERGE (b:CfgBlock" in query:
+                    db_ids.add(row["block_id"])
+                elif "MERGE (t:TaintFlow" in query:
+                    db_ids.add(row["flow_id"])
+        return []
+
+    def fail_single_upsert(*_args, **_kwargs):
+        raise AssertionError("bundle ingest must use bounded UNWIND batches")
+
+    monkeypatch.setattr(engine, "_exec", fake_exec)
+    monkeypatch.setattr(engine, "upsert_cpg_node", fail_single_upsert)
+    monkeypatch.setattr(engine, "upsert_ast_node", fail_single_upsert)
+    monkeypatch.setattr(engine, "upsert_cfg_block", fail_single_upsert)
+    monkeypatch.setattr(engine, "upsert_taint_flow", fail_single_upsert)
+    monkeypatch.setattr(engine, "link_taint_reaches", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(engine, "ensure_cross_layer_bridges", lambda: {})
+    stats = engine.ingest_movy_repo_graph(source_generation="gen-cpg-cache", **bundle)
+
+    # Every successfully upserted bundle endpoint is answered from the
+    # ingest-local cache, not looked up again with a single-node query.
+    assert endpoint_lookups
+    assert all(params["v"] not in written_ids for _query, params in endpoint_lookups)
+
+    # Unknown endpoints still use the read-only DB existence check and
+    # retain the exact fail-closed skip accounting (no ghost nodes/edges).
+    assert {params["v"] for _query, params in endpoint_lookups} >= {
+        "AST_MISSING",
+        "CFG_MISSING",
+        "CPG_FN_MISSING",
+        "TAINT-MISSING",
+    }
+    for key in (
+        "ast_child_edges_skipped_missing_endpoint",
+        "cfg_next_edges_skipped_missing_endpoint",
+        "data_dep_edges_skipped_missing_endpoint",
+        "cpg_calls_edges_skipped_missing_endpoint",
+        "cpg_acquires_edges_skipped_missing_endpoint",
+        "taint_reaches_edges_skipped_missing_endpoint",
+    ):
+        assert stats[key] == 1
+    assert stats["ast_child_edges_ingested"] == 2
+    assert stats["cfg_next_edges_ingested"] == 2
+    assert stats["data_dep_edges_ingested"] == 1
+    assert stats["cpg_calls_edges_ingested"] == 1
+    assert stats["cpg_acquires_edges_ingested"] == 1
+    assert stats["taint_reaches_edges_ingested"] == 1
+
+    # All four node types use UNWIND.  A second identical run emits the same
+    # bounded writes and retains the same idempotent stats/missing-endpoint
+    # decisions; native state parity is covered by the integration test above.
+    for marker in ("CpgNode", "AstNode", "CfgBlock", "TaintFlow"):
+        assert any(f"MERGE" in query and marker in query for query, _rows in batch_writes)
+    first_writes = batch_writes.copy()
+    first_lookups = endpoint_lookups.copy()
+    stats2 = engine.ingest_movy_repo_graph(source_generation="gen-cpg-cache", **bundle)
+    assert stats2 == stats
+    assert batch_writes[len(first_writes):] == first_writes
+    assert endpoint_lookups[len(first_lookups):] == first_lookups
+
+
+def test_bundle_node_upserts_are_bounded_unwind_batches(monkeypatch):
+    monkeypatch.setattr(ladybug_engine, "_MOVY_REPO_GRAPH_UPSERT_BATCH_SIZE", 2)
+    engine = object.__new__(LadybugGraphEngine)
+    writes = []
+
+    def fake_exec(query, params=None):
+        if query.lstrip().startswith("UNWIND $rows AS row"):
+            writes.append((query, list((params or {}).get("rows") or [])))
+        return []
+
+    monkeypatch.setattr(engine, "_exec", fake_exec)
+    monkeypatch.setattr(engine, "ensure_cross_layer_bridges", lambda: {})
+    stats = engine.ingest_movy_repo_graph(
+        source_generation="gen-batches",
+        cpg_nodes=[{"node_id": f"CPG-{index}"} for index in range(5)],
+        ast_nodes=[{"node_id": f"AST-{index}"} for index in range(5)],
+        cfg_blocks=[{"block_id": f"CFG-{index}"} for index in range(5)],
+        taint_flows=[{"flow_id": f"TAINT-{index}"} for index in range(5)],
+    )
+
+    for marker, stat_key in (
+        ("CpgNode", "cpg_nodes_ingested"),
+        ("AstNode", "ast_nodes_ingested"),
+        ("CfgBlock", "cfg_blocks_ingested"),
+        ("TaintFlow", "taint_flows_ingested"),
+    ):
+        batches = [(query, rows) for query, rows in writes if f"MERGE" in query and marker in query]
+        assert len(batches) == 3
+        assert [len(rows) for _query, rows in batches] == [2, 2, 1]
+        assert all(query.lstrip().startswith("UNWIND $rows AS row") for query, _rows in batches)
+        assert stats[stat_key] == 5
+
+
+def test_bundle_batch_rows_and_clauses_match_single_upsert_semantics(monkeypatch):
+    cpg = {
+        "node_id": "CPG-SEM",
+        "protocol_name": "pkg",
+        "cpg_vec_64": [0.25, float("nan")],
+        "first_affected": None,
+        "first_fixed": None,
+        "is_entry": "false",
+        "is_stale": True,
+    }
+    ast = {"node_id": "AST-SEM", "cpg_node_id": "CPG-SEM", "code_text": "new code", "line_number": 0}
+    cfg = {"block_id": "CFG-SEM", "condition_expr": "", "block_index": 0}
+    taint = {"flow_id": "TAINT-SEM", "source": "new source", "sink": "", "severity": "high"}
+    enriched = [
+        {**record, "content_digest": "gen-semantics"}
+        for record in (cpg, ast, cfg, taint)
+    ]
+
+    def capture_single(method_name, record, **kwargs):
+        calls = []
+        single = object.__new__(LadybugGraphEngine)
+
+        def fake_exec(query, params=None):
+            calls.append((query, dict(params or {})))
+            return []
+
+        monkeypatch.setattr(single, "_exec", fake_exec)
+        getattr(single, method_name)(record, **kwargs)
+        assert len(calls) == 1
+        assert not calls[0][0].lstrip().startswith("UNWIND")
+        return calls[0]
+
+    single_regular = [
+        capture_single("upsert_cpg_node", enriched[0], _preserve_content_digest=False),
+        capture_single("upsert_ast_node", enriched[1], _historical_migration=False),
+        capture_single("upsert_cfg_block", enriched[2], _historical_migration=False),
+        capture_single("upsert_taint_flow", enriched[3], _historical_migration=False),
+    ]
+
+    engine = object.__new__(LadybugGraphEngine)
+    writes = []
+
+    def fake_exec(query, params=None):
+        if query.lstrip().startswith("UNWIND $rows AS row"):
+            writes.append((query, list((params or {}).get("rows") or [])))
+        return []
+
+    monkeypatch.setattr(engine, "_exec", fake_exec)
+    monkeypatch.setattr(engine, "ensure_cross_layer_bridges", lambda: {})
+    payload = {
+        "source_generation": "gen-semantics",
+        "cpg_nodes": [cpg],
+        "ast_nodes": [ast],
+        "cfg_blocks": [cfg],
+        "taint_flows": [taint],
+    }
+    engine.ingest_movy_repo_graph(**payload)
+    assert len(writes) == 4
+
+    # Batch parameters are exactly the public single-upsert parameters; the
+    # additional has_* flags only preserve optional-field presence semantics.
+    for (query, rows), (_single_query, single_params) in zip(writes, single_regular):
+        assert len(rows) == 1
+        row = rows[0]
+        assert {key: value for key, value in row.items() if not key.startswith("has_")} == single_params
+        assert "ON CREATE SET" in query and "ON MATCH SET" in query
+
+    cpg_query, ast_query, cfg_query, taint_query = [query for query, _rows in writes]
+    cpg_match = cpg_query.split("ON MATCH SET", 1)[1]
+    ast_match = ast_query.split("ON MATCH SET", 1)[1]
+    cfg_match = cfg_query.split("ON MATCH SET", 1)[1]
+    taint_match = taint_query.split("ON MATCH SET", 1)[1]
+    assert cpg_match.endswith("c.content_digest = row.content_digest")
+    assert (
+        "a.code_text = CASE WHEN NOT row.has_code_text THEN a.code_text "
+        "WHEN row.code_text IS NULL OR row.code_text = '' THEN a.code_text ELSE row.code_text END"
+    ) in ast_match
+    assert (
+        "a.module_id = CASE WHEN NOT row.has_module_id THEN a.module_id "
+        "WHEN a.module_id IS NULL OR a.module_id = '' THEN row.module_id ELSE a.module_id END"
+    ) in ast_match
+    assert (
+        "a.line_number = CASE WHEN row.line_number IS NULL THEN a.line_number "
+        "WHEN a.line_number IS NULL THEN row.line_number ELSE a.line_number END"
+    ) in ast_match
+    assert (
+        "b.condition_expr = CASE WHEN NOT row.has_condition_expr THEN b.condition_expr "
+        "WHEN row.condition_expr IS NULL OR row.condition_expr = '' "
+        "THEN b.condition_expr ELSE row.condition_expr END"
+    ) in cfg_match
+    assert (
+        "b.block_index = CASE WHEN row.block_index IS NULL THEN b.block_index "
+        "WHEN b.block_index IS NULL THEN row.block_index ELSE b.block_index END"
+    ) in cfg_match
+    assert (
+        "t.source = CASE WHEN NOT row.has_source THEN t.source "
+        "WHEN row.source IS NULL OR row.source = '' THEN t.source ELSE row.source END"
+    ) in taint_match
+    assert writes[1][1][0]["has_module_id"] is False
+    assert writes[1][1][0]["has_code_text"] is True
+    assert writes[1][1][0]["has_content_digest"] is True
+    assert writes[2][1][0]["has_function_name"] is False
+    assert writes[3][1][0]["has_defect_class"] is False
+
+    writes.clear()
+    engine.ingest_movy_repo_graph(_historical_migration=True, **payload)
+    historical = {query.split("MERGE (", 1)[1].split(" ", 1)[0]: query for query, _rows in writes}
+    cpg_historical = historical["c:CpgNode"].split("ON MATCH SET", 1)[1]
+    ast_historical = historical["a:AstNode"].split("ON MATCH SET", 1)[1]
+    taint_historical = historical["t:TaintFlow"].split("ON MATCH SET", 1)[1]
+    assert (
+        "c.content_digest = CASE WHEN c.content_digest IS NULL OR c.content_digest = '' "
+        "THEN row.content_digest ELSE c.content_digest END"
+    ) in cpg_historical
+    assert (
+        "a.code_text = CASE WHEN NOT row.has_code_text THEN a.code_text "
+        "WHEN a.code_text IS NULL OR a.code_text = '' THEN row.code_text ELSE a.code_text END"
+    ) in ast_historical
+    assert (
+        "t.source = CASE WHEN NOT row.has_source THEN t.source "
+        "WHEN t.source IS NULL OR t.source = '' THEN row.source ELSE t.source END"
+    ) in taint_historical
+
+
 def test_cpg_node_rust_compatibility_columns(tmp_path):
     db_path = tmp_path / "cpg_compat.lbug"
     bundle = _bundle()
@@ -391,6 +633,8 @@ def test_skry_upgraded_from_and_pinned_to(tmp_path):
 
 def _make_legacy_db(db_path):
     """Create a pre-PKG-145 temp DB (CpgNode without compat columns)."""
+    import ladybug
+
     db = ladybug.Database(str(db_path))
     conn = ladybug.Connection(db)
     conn.execute(

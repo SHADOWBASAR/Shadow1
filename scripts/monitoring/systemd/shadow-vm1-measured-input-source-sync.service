@@ -1,0 +1,25 @@
+[Unit]
+Description=SHADOW VM1 additive VM2 measured-input source replication
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=azureuser
+Group=azureuser
+# Independent of the generation-bound cross-node evidence transport.  Only
+# the dedicated private-VNet VM2 source identity is used; no public address.
+EnvironmentFile=-/srv/shadow/prod/shadow-env
+Environment=SHADOW_DATA_ROOT=/srv/shadow/prod
+Environment=SHADOW_IPC_DIR=/srv/shadow/prod/ipc
+Environment=SHADOW_AZURE_SSH_KEY=/home/azureuser/.ssh/shadow_cross_node_ed25519
+Environment=PYTHONPATH=/srv/shadow/prod/repo/src:/srv/shadow/prod/repo
+Environment=PYTHONDONTWRITEBYTECODE=1
+WorkingDirectory=/srv/shadow/prod/repo
+ExecStart=/srv/shadow/prod/venv/bin/python3 /srv/shadow/prod/repo/scripts/ops/sync_measured_input_sources.py --ssh-key /home/azureuser/.ssh/shadow_cross_node_ed25519 --ssh-connect-timeout 15
+# Up to three bounded SSH operations for each of three sources; the timer
+# never overlaps the same oneshot unit.
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

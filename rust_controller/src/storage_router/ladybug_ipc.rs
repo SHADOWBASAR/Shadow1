@@ -101,6 +101,19 @@ impl StorageRouter {
         Duration::from_secs(secs)
     }
 
+    /// Ladybug has a separate reader/writer budget from legacy Kùzu. A cold
+    /// read-only connection to the production CPG store can exceed the
+    /// legacy 15-second Kùzu default without being wedged; keep the bound
+    /// explicit and configurable instead of silently changing backends.
+    pub(crate) fn ladybug_query_timeout() -> Duration {
+        let secs = std::env::var("SHADOW_LADYBUG_QUERY_TIMEOUT_SECS")
+            .ok()
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .unwrap_or(120)
+            .clamp(15, 3600);
+        Duration::from_secs(secs)
+    }
+
     /// Executes a real Cypher query against the embedded KùzuDB (`data/memory/kuzu_db`) with bounded timeout.
     pub fn query_kuzu_cypher(&self, cypher: &str) -> Result<serde_json::Value, String> {
         let (py_bin, script_path) = self.resolve_python_and_kuzu_script();
@@ -811,7 +824,14 @@ except Exception as e:
         };
         let mut cmd = std::process::Command::new(&py_bin);
         cmd.arg("-c").arg(py_code).arg(&payload_path);
-        let run = run_command_with_timeout(cmd, Self::kuzu_query_timeout());
+        let run = run_command_with_timeout(
+            cmd,
+            if ladybug_backend {
+                Self::ladybug_query_timeout()
+            } else {
+                Self::kuzu_query_timeout()
+            },
+        );
         let _ = std::fs::remove_file(&payload_path);
         let out = run.map_err(|e| {
             format!(
@@ -963,7 +983,14 @@ except Exception as e:
         let payload_path = Self::write_cpg_bridge_payload(&payload)?;
         let mut cmd = std::process::Command::new(&py_bin);
         cmd.arg("-c").arg(py_code).arg(&payload_path);
-        let run = run_command_with_timeout(cmd, Self::kuzu_query_timeout());
+        let run = run_command_with_timeout(
+            cmd,
+            if ladybug_backend {
+                Self::ladybug_query_timeout()
+            } else {
+                Self::kuzu_query_timeout()
+            },
+        );
         let _ = std::fs::remove_file(&payload_path);
         let out = run.map_err(|e| format!("Failed to query CPG fact count ({}): {}", py_bin, e))?;
 
@@ -1052,7 +1079,14 @@ except Exception as e:
         let payload_path = Self::write_cpg_bridge_payload(&payload)?;
         let mut cmd = std::process::Command::new(&py_bin);
         cmd.arg("-c").arg(py_code).arg(&payload_path);
-        let run = run_command_with_timeout(cmd, Self::kuzu_query_timeout());
+        let run = run_command_with_timeout(
+            cmd,
+            if ladybug_backend {
+                Self::ladybug_query_timeout()
+            } else {
+                Self::kuzu_query_timeout()
+            },
+        );
         let _ = std::fs::remove_file(&payload_path);
         let out =
             run.map_err(|e| format!("Failed to query CPG module counts ({}): {}", py_bin, e))?;

@@ -1,0 +1,2267 @@
+{
+  "schema": "shadow.live-w11-depth-readback-r1.v1",
+  "task_id": "LIVE-W11-DEPTH-READBACK-R1",
+  "created_utc": "2027-01-01T22:05:56.567Z",
+  "agent": "shadow-knowledge-engineer",
+  "session": "agent:shadow-knowledge-engineer:subagent:7edb00eb-157e-4d89-a109-234b2eada2c0",
+  "mode": "BOUNDED_READ_ONLY_PRODUCTION_READBACK",
+  "deployed_commit": {
+    "requested": "300fed49",
+    "full": "300fed496c770d0d218df5afe4a0f7a61c757ff7",
+    "verified_on": [
+      "VM1",
+      "VM2"
+    ],
+    "commit_subject": "fix(vm1): confine measured source paths and remote argv",
+    "commit_time": "2027-01-01T22:27:35+01:00"
+  },
+  "status_definitions": {
+    "LIVE": "A real reader returned current store contents and, where claimed, a consumer/effect receipt exists.",
+    "PARTIAL": "Some writer/reader/effect links are live, but a required separate depth or downstream link is absent.",
+    "MISSING": "No readable canonical state exists; this is not a measured zero."
+  },
+  "overall": {
+    "VM1": "PARTIAL",
+    "VM2": "PARTIAL",
+    "w11_both_vms": "MISSING",
+    "e2_promotion": false,
+    "full_loop_accepted": false
+  },
+  "vms": {
+    "VM1": {
+      "host": "azureuser@20.7.147.218",
+      "deployed_commit": {
+        "status": "LIVE",
+        "full": "300fed496c770d0d218df5afe4a0f7a61c757ff7",
+        "matches_requested_300fed49": true,
+        "repo": "/srv/shadow/prod/repo"
+      },
+      "status": "PARTIAL",
+      "components": {
+        "w11": {
+          "status": "MISSING",
+          "missing_not_measured_zero": true,
+          "predicate_version": "W11-v1",
+          "canonical_depth_store": {
+            "path": "/srv/shadow/prod/data/memory/ladybug_cpg_depth_v1.lbug",
+            "exists": false
+          },
+          "depth_reader": {
+            "open": false,
+            "reason": "canonical depth store and no override were found",
+            "status": "MISSING"
+          },
+          "environment_override_found": false,
+          "dedicated_cpg_query": {
+            "error": "Binder exception: Table W11PredicateNode does not exist.",
+            "ok": false,
+            "query": "MATCH (w:W11PredicateNode) RETURN count(w)"
+          },
+          "engine_readback": {
+            "predicate_version": "W11-v1",
+            "rows": [],
+            "status": "MISSING"
+          },
+          "arrow_w11_labels": [],
+          "separation_note": "W11 is a separate depth predicate and is intentionally absent from the dedicated CPG schema and W1..W10 Arrow; no depth store or W11 row exists on this VM."
+        },
+        "w1_w10": {
+          "status": "LIVE",
+          "dedicated_cpg_L2WTargetNode": {
+            "error": "Binder exception: Table L2WTargetNode does not exist.",
+            "status": "QUERY_ERROR"
+          },
+          "dedicated_cpg_distribution": {
+            "query_error": "Binder exception: Table L2WTargetNode does not exist."
+          },
+          "canonical_w1_w10_arrow_rows": 279,
+          "arrow_total_rows": 9729,
+          "arrow_distribution": {
+            "W10_UPGRADE_STORAGE_MISMATCH": 10,
+            "W1_UNCHECKED_SHARED_OBJECT": 11,
+            "W2_VERSION_GUARD": 10,
+            "W3_ORACLE_BOUNDARY": 10,
+            "W4:reads_feed_writes_shared": 178,
+            "W4_LAG_WINDOW_BREAKER": 10,
+            "W5_CAPABILITY_OWNERSHIP": 10,
+            "W6_CAPABILITY_LEAK": 10,
+            "W7_PRECISION_ARITHMETIC": 10,
+            "W8_REENTRANCY_HOT_POTATO": 10,
+            "W9_STALE_TAINT_FLOW": 10,
+            "W_LBUG_CPG": 9450
+          },
+          "memory_ipc_sha256_equal": true,
+          "memory_arrow": {
+            "path": "/srv/shadow/prod/data/memory/lbug_l2_w1_w10.arrow",
+            "exists": true,
+            "bytes": 2596992,
+            "mtime_ns": 1798840816651076400,
+            "sha256": "4ba05974af1f72ea350d33e7d615f940e9fa36fdb43556c194c6dadfebb01065",
+            "stable_during_hash": true,
+            "hash_scope": "live file bytes, non-atomic read; not a database checkpoint",
+            "readable": true,
+            "kind": "stream",
+            "rows": 9729,
+            "columns": [
+              "target",
+              "module",
+              "protocol",
+              "defect_class",
+              "w_predicate",
+              "pattern_id",
+              "category",
+              "title",
+              "relation_hint"
+            ],
+            "w_distribution": {
+              "W10_UPGRADE_STORAGE_MISMATCH": 10,
+              "W1_UNCHECKED_SHARED_OBJECT": 11,
+              "W2_VERSION_GUARD": 10,
+              "W3_ORACLE_BOUNDARY": 10,
+              "W4:reads_feed_writes_shared": 178,
+              "W4_LAG_WINDOW_BREAKER": 10,
+              "W5_CAPABILITY_OWNERSHIP": 10,
+              "W6_CAPABILITY_LEAK": 10,
+              "W7_PRECISION_ARITHMETIC": 10,
+              "W8_REENTRANCY_HOT_POTATO": 10,
+              "W9_STALE_TAINT_FLOW": 10,
+              "W_LBUG_CPG": 9450
+            },
+            "w11_labels": [],
+            "schema_metadata": {
+              "source_backend": "ladybug",
+              "input_source_backend": "ladybug",
+              "updated_at": "2027-01-01T22:00:16Z",
+              "static_facts_count": "0",
+              "skry_edges_count": "0"
+            }
+          },
+          "ipc_arrow": {
+            "path": "/srv/shadow/prod/ipc/lbug_l2_w1_w10.arrow",
+            "exists": true,
+            "bytes": 2596992,
+            "mtime_ns": 1798840816637076500,
+            "sha256": "4ba05974af1f72ea350d33e7d615f940e9fa36fdb43556c194c6dadfebb01065",
+            "stable_during_hash": true,
+            "hash_scope": "live file bytes, non-atomic read; not a database checkpoint",
+            "readable": true,
+            "kind": "stream",
+            "rows": 9729,
+            "columns": [
+              "target",
+              "module",
+              "protocol",
+              "defect_class",
+              "w_predicate",
+              "pattern_id",
+              "category",
+              "title",
+              "relation_hint"
+            ],
+            "w_distribution": {
+              "W10_UPGRADE_STORAGE_MISMATCH": 10,
+              "W1_UNCHECKED_SHARED_OBJECT": 11,
+              "W2_VERSION_GUARD": 10,
+              "W3_ORACLE_BOUNDARY": 10,
+              "W4:reads_feed_writes_shared": 178,
+              "W4_LAG_WINDOW_BREAKER": 10,
+              "W5_CAPABILITY_OWNERSHIP": 10,
+              "W6_CAPABILITY_LEAK": 10,
+              "W7_PRECISION_ARITHMETIC": 10,
+              "W8_REENTRANCY_HOT_POTATO": 10,
+              "W9_STALE_TAINT_FLOW": 10,
+              "W_LBUG_CPG": 9450
+            },
+            "w11_labels": [],
+            "schema_metadata": {
+              "source_backend": "ladybug",
+              "input_source_backend": "ladybug",
+              "updated_at": "2027-01-01T22:00:16Z",
+              "static_facts_count": "0",
+              "skry_edges_count": "0"
+            }
+          },
+          "consumer": "Rust controller KuzuCache/GraphHints reads the Ladybug Arrow and ipc_movy_control; journal evidence below."
+        },
+        "ast_cfg_taint": {
+          "status": "LIVE",
+          "nodes": {
+            "AstNode": 22737,
+            "CalibrationPairNode": 16,
+            "CfgBlock": 24331,
+            "CogneeFeedbackNode": 8,
+            "CpgNode": 9450,
+            "DefectClass30": 0,
+            "DefectClassNode": 0,
+            "DomainPatternNode": 111,
+            "DualGraphNode": 216,
+            "FunctionNode": 0,
+            "KnowledgeDecisionNode": 0,
+            "L2WTargetNode": {
+              "status": "QUERY_ERROR",
+              "error": "Binder exception: Table L2WTargetNode does not exist."
+            },
+            "MovyFunctionNode": 0,
+            "MultiDefectComboNode": 489,
+            "ProgramNode": 2271,
+            "PropertySpecTemplateNode": 20,
+            "ProtocolNode": 0,
+            "SharedObjectNode": 0,
+            "SophiaEpisode": 2,
+            "StoreProvenanceNode": 1,
+            "TaintFlow": 3167,
+            "VerificationNode": 17,
+            "VerifiedBounty": 0
+          },
+          "edges": {
+            "AST_CHILD": 22567,
+            "AST_OF_FUNCTION": 22737,
+            "CALLS_CPG": 346,
+            "CFG_NEXT": 21801,
+            "CFG_OF_FUNCTION": 24331,
+            "CHECKS_SENDER": 81,
+            "CPG_ACQUIRES": 1899,
+            "CPG_CALLS": 11119,
+            "CausalChainEdge": 0,
+            "DATA_DEP": 28871,
+            "GUARDS": 825,
+            "MovyCallsEdge": 0,
+            "PATTERN_MATCHES_CPG": 0,
+            "READS_FEED": 298,
+            "TAINT_REACHES": 3167,
+            "TAINT_SINKS_INTO": 3167,
+            "TAINT_SOURCE_OF": 3167,
+            "TAKES_CAP": 263,
+            "UPGRADED_FROM": 4,
+            "WRAPS_OBJECT": 51,
+            "WRITES_SHARED": 1347
+          },
+          "samples": {
+            "CFG_NEXT": {
+              "ok": true,
+              "rows": [
+                [
+                  "PKG_cetus_clmm_74098338fedf::CFG_cetusclmm::acl::new::B0_ENTRY",
+                  "PKG_cetus_clmm_74098338fedf::CFG_cetusclmm::acl::new::B1_ABORT",
+                  "abort_edge",
+                  "abort"
+                ],
+                [
+                  "PKG_cetus_clmm_74098338fedf::CFG_cetusclmm::acl::has_role::B0_ENTRY",
+                  "PKG_cetus_clmm_74098338fedf::CFG_cetusclmm::acl::has_role::B1_ABORT",
+                  "abort_edge",
+                  "abort"
+                ],
+                [
+                  "PKG_cetus_clmm_74098338fedf::CFG_cetusclmm::acl::set_roles::B0_ENTRY",
+                  "PKG_cetus_clmm_74098338fedf::CFG_cetusclmm::acl::set_roles::B1_ABORT",
+                  "abort_edge",
+                  "abort"
+                ]
+              ]
+            },
+            "DATA_DEP": {
+              "ok": true,
+              "rows": [
+                [
+                  "PKG_cetus_clmm_74098338fedf::AST_STRUCT_cetusclmm::acl::ACL",
+                  "PKG_cetus_clmm_74098338fedf::AST_PARAM_cetusclmm::acl::has_role::_acl",
+                  "ACL",
+                  "type_ability"
+                ],
+                [
+                  "PKG_cetus_clmm_74098338fedf::AST_STRUCT_cetusclmm::acl::ACL",
+                  "PKG_cetus_clmm_74098338fedf::AST_PARAM_cetusclmm::acl::set_roles::_acl",
+                  "ACL",
+                  "type_ability"
+                ],
+                [
+                  "PKG_cetus_clmm_74098338fedf::AST_STRUCT_cetusclmm::acl::ACL",
+                  "PKG_cetus_clmm_74098338fedf::AST_PARAM_cetusclmm::acl::add_role::_acl",
+                  "ACL",
+                  "type_ability"
+                ]
+              ]
+            },
+            "PATTERN_MATCHES_CPG": {
+              "ok": true,
+              "rows": []
+            },
+            "TAINT_REACHES": {
+              "ok": true,
+              "rows": [
+                [
+                  "PKG_cetus_clmm_74098338fedf::CPG_FN_cetusclmm::config::new_global_config_for_test",
+                  "PKG_cetus_clmm_74098338fedf::CPG_SINK_cetusclmm::config::new_global_config_for_test::L347_2",
+                  "Param->Local->ArithmeticShiftDiv"
+                ],
+                [
+                  "PKG_cetus_clmm_74098338fedf::CPG_FN_cetusclmm::clmm_math::get_liquidity_from_a",
+                  "PKG_cetus_clmm_74098338fedf::CPG_SINK_cetusclmm::clmm_math::get_liquidity_from_a::L26_2",
+                  "Param->Local->OracleRead"
+                ],
+                [
+                  "PKG_cetus_clmm_74098338fedf::CPG_FN_cetusclmm::clmm_math::get_liquidity_from_a",
+                  "PKG_cetus_clmm_74098338fedf::CPG_SINK_cetusclmm::clmm_math::get_liquidity_from_a::L26_1",
+                  "Param->Local->OracleRead"
+                ]
+              ]
+            },
+            "UPGRADED_FROM": {
+              "ok": true,
+              "rows": [
+                [
+                  "FN-wormhole::package_utils::assert_package_upgrade_cap",
+                  "FN-PreviousPackage",
+                  "",
+                  "61f2108d89f73dc9f0b4caef3b9767b38e8f91988f84d6257b805902c9a91e7c",
+                  "2027-01-01T21:53:06Z"
+                ],
+                [
+                  "FN-wormhole::package_utils::authorize_upgrade",
+                  "FN-PreviousPackage",
+                  "",
+                  "61f2108d89f73dc9f0b4caef3b9767b38e8f91988f84d6257b805902c9a91e7c",
+                  "2027-01-01T21:53:06Z"
+                ],
+                [
+                  "FN-wormhole::package_utils::init_package_info",
+                  "FN-PreviousPackage",
+                  "",
+                  "61f2108d89f73dc9f0b4caef3b9767b38e8f91988f84d6257b805902c9a91e7c",
+                  "2027-01-01T21:53:06Z"
+                ]
+              ]
+            }
+          },
+          "preservation_verdict": "AST, CFG, data-dependence and taint facts are readable with non-zero depth edges and endpoint samples; zero counts on other relation types remain measured zeros, not inferred missing."
+        },
+        "cognitive_domain_bridge": {
+          "status": "PARTIAL",
+          "receipt": {
+            "digest": "e8695f0df9503ed66b24f91b141f126b79192be14a247df23186961fd35eef65",
+            "facts_rejected": 0,
+            "facts_written": 879,
+            "receipt_id": "COGNITIVE-173414bd593968de79c2932e",
+            "receipt_table": "StoreProvenanceNode",
+            "scope": "sync_all_stores",
+            "source_generation": "cognitive-bridge-04d34eda57a4c49e8b9a88fc",
+            "source_revision": "04d34eda57a4c49e8b9a88fc4f35c9c756e88d909eaf1039dd78475dd2b99b45"
+          },
+          "receipt_lookup": {
+            "ok": true,
+            "rows": [
+              [
+                "COGNITIVE-173414bd593968de79c2932e",
+                "sync_all_stores",
+                "ladybug_cpg_v27.lbug",
+                "COGNITIVE_BRIDGE",
+                "04d34eda57a4c49e8b9a88fc4f35c9c756e88d909eaf1039dd78475dd2b99b45",
+                0,
+                "e8695f0df9503ed66b24f91b141f126b79192be14a247df23186961fd35eef65",
+                "2027-01-01T21:23:34Z",
+                "cognitive-bridge-04d34eda57a4c49e8b9a88fc",
+                "local-stores:calibration_pairs+canonical_knowledge+cognee_feedback+domain_patterns+dual_graph_nodes+graphnosis+helix+multi_defect_combos+propertyspec_templates+puma_rules+sophia_episodes+verified_bounties",
+                "sync_all_stores",
+                879,
+                0,
+                "{\"fact_kind\":\"COGNITIVE_BRIDGE\",\"facts_rejected\":0,\"facts_written\":879,\"provenance\":\"local-stores:calibration_pairs+canonical_knowledge+cognee_feedback+domain_patterns+dual_graph_nodes+graphnosis+helix+multi_defect_combos+propertyspec_templates+puma_rules+sophia_episodes+verified_bounties\",\"receipt_id\":\"COGNITIVE-173414bd593968de79c2932e\",\"scope\":\"sync_all_stores\",\"source_generation\":\"cognitive-bridge-04d34eda57a4c49e8b9a88fc\",\"source_revision\":\"04d34eda57a4c49e8b9a88fc4f35c9c756e88d909eaf1039dd78475dd2b99b45\"}"
+              ]
+            ]
+          },
+          "source_generation": "cognitive-bridge-04d34eda57a4c49e8b9a88fc",
+          "source_revision": "04d34eda57a4c49e8b9a88fc4f35c9c756e88d909eaf1039dd78475dd2b99b45",
+          "scope": "sync_all_stores",
+          "generation_counts": {
+            "calibration_pairs": 16,
+            "cognee_feedback": 8,
+            "domain_patterns": 111,
+            "dual_graph_nodes": 216,
+            "graphnosis_assertions": 17,
+            "multi_defect_combos": 489,
+            "pattern_matches_cpg": 0,
+            "propertyspec_templates": 20,
+            "sophia_episodes": 2,
+            "verified_bounties": 0
+          },
+          "generation_sum": 879,
+          "receipt_facts_written": 879,
+          "generation_sum_matches_receipt": true,
+          "total_counts": {
+            "calibration_pairs": 16,
+            "cognee_feedback": 8,
+            "domain_patterns": 111,
+            "dual_graph_nodes": 216,
+            "graphnosis_assertions": 17,
+            "multi_defect_combos": 489,
+            "pattern_matches_cpg": 0,
+            "propertyspec_templates": 20,
+            "sophia_episodes": 2,
+            "verified_bounties": 0
+          },
+          "revision_mismatches": {
+            "calibration_pairs": 0,
+            "cognee_feedback": 0,
+            "domain_patterns": 0,
+            "dual_graph_nodes": 0,
+            "graphnosis_assertions": 0,
+            "multi_defect_combos": 0,
+            "propertyspec_templates": 0,
+            "sophia_episodes": 0,
+            "verified_bounties": 0
+          },
+          "reader_effect": {
+            "decision": "REVIEW_DOMAIN_PATTERN",
+            "e3": 0,
+            "evidence_grade": "E1",
+            "full_loop_accepted": false,
+            "reader": "LadybugGraphEngine",
+            "reason": "First deterministic non-stale domain pattern: Helix HDC DOM-AFTERMATH-AF-LP-012",
+            "source_digest": "cognitive-bridge-04d34eda57a4c49e8b9a88fc",
+            "status": "DECIDED",
+            "target_id": "DOM-AFTERMATH-AF-LP-012"
+          },
+          "persisted_knowledge_decisions": {
+            "ok": true,
+            "rows": []
+          },
+          "pattern_matches_cpg": 0,
+          "reader_verification": {
+            "status": "VERIFIED",
+            "receipt_verified": true,
+            "effect_verified": true,
+            "mismatches": [],
+            "note": "Expected counts were taken from the current reader for self-consistency; the independent receipt check is generation_sum == facts_written."
+          },
+          "receipt_bound_leontief_ucb_framework_consumption": {
+            "status": "MISSING",
+            "json_reference_counts": {
+              "receipt_id": 0,
+              "source_generation": 0,
+              "cognitive_bridge_prefix": 0,
+              "w11_predicate": 0
+            },
+            "sqlite_matches": [],
+            "direct_code_reader_note": "No derive_knowledge_next_decision/read_cognitive_bridge_state caller was found in deployed scripts/src/rust_controller; only the Ladybug engine reader itself was exercised here."
+          },
+          "direct_non_receipt_bound_effects": {
+            "movy_control_ipc": {
+              "checkpoint": 341905794,
+              "cognee_penalty": -0.4,
+              "kuzu_hints_count": 5,
+              "kuzu_read_outcome": "LockedDegraded",
+              "kuzu_source_detail": "kuzu_lock_backoff_remaining_secs=29",
+              "package_digest": "0xdee9",
+              "selected_arm": "Movy_Concolic",
+              "source_backend": "kuzu_legacy_fallback",
+              "target_name": "ipc",
+              "ucb1_score": 0.76,
+              "updated_at_ms": 1798840288367,
+              "vulnerability_knowledge_context": {
+                "calibration_pairs_count": 16,
+                "couplings_matched": [],
+                "defect_classes_matched": [
+                  "C3",
+                  "D4",
+                  "E1",
+                  "F5"
+                ],
+                "domain_patterns_matched": 5,
+                "group1_findings_matched": 0,
+                "knowledge_stores_active": 0,
+                "propertyspec_templates_count": 20
+              }
+            },
+            "ucb1_telemetry_tail": [
+              {
+                "arm_name": "Movy_Fuzzer",
+                "cognee_penalty": -0.15,
+                "coverage_delta_bps": 0,
+                "d1_protocol": "DeepBook_v3",
+                "d2_triplet": "DT_111_CAP_01_ADMIN_BYPASS x MATH_03_ROUNDING_DIRECTION x ORACLE_05_CROSS_ORACLE_PHASE",
+                "discounted_pulls": 0,
+                "duration_ms": 2450,
+                "empirical_mean": 0,
+                "exit_code": 101,
+                "exploration_bonus": 1.4142135623730951,
+                "generation": 11,
+                "measured_reward": 0,
+                "mission_id": "MISSION-_srv_shadow_ref_move_targets_cetus_clmm-11",
+                "package_digest": "0xdee9",
+                "real_execution": true,
+                "run_id": "RUN-000011-deepbook-PROP_DYN_DEEPBOOK_V3_POOL_111",
+                "source_revision": "v0.0.4-sovereign",
+                "timestamp_utc": "2026-12-31T13:00:57.446565862+00:00",
+                "ucb_score": 1.05,
+                "witness_status": "Failed"
+              },
+              {
+                "arm_name": "Movy_Concolic",
+                "cognee_penalty": -0.4,
+                "coverage_delta_bps": 0,
+                "d1_protocol": "DeepBook_v3",
+                "d2_triplet": "DT_111_CAP_01_ADMIN_BYPASS x MATH_03_ROUNDING_DIRECTION x ORACLE_05_CROSS_ORACLE_PHASE",
+                "discounted_pulls": 0,
+                "duration_ms": 2610,
+                "empirical_mean": 0,
+                "exit_code": 101,
+                "exploration_bonus": 1.4142135623730951,
+                "generation": 12,
+                "measured_reward": 0,
+                "mission_id": "MISSION-_srv_shadow_ref_move_targets_cetus_clmm-12",
+                "package_digest": "0xdee9",
+                "real_execution": true,
+                "run_id": "RUN-000012-deepbook-PROP_DYN_DEEPBOOK_V3_POOL_111",
+                "source_revision": "v0.0.4-sovereign",
+                "timestamp_utc": "2026-12-31T13:02:00.454369294+00:00",
+                "ucb_score": 0.7599999999999999,
+                "witness_status": "Failed"
+              }
+            ]
+          }
+        },
+        "leontief_ucb": {
+          "status": "LIVE",
+          "latest_generation": {
+            "adjoint_rel_l1": 0,
+            "adjoint_rel_linf": 0,
+            "checkpoint_seq": 341905794,
+            "effect_boosted_target_count": 140,
+            "effect_distinct_exploitation_targets": 15,
+            "effect_exploitation_selections": 676,
+            "effect_improved_boosted_targets": 138,
+            "effect_mean_boosted_rank_delta": 140.74285714285713,
+            "effect_sequences_differ": 1,
+            "exploration_reserve_ratio": 0.15,
+            "gamma": 0.95,
+            "generation_id": "f311a2d2a1fec526f1bb6715d23bc8c282865fa2fbfe6755f011e99301e27bc7",
+            "primal_rel_l1": 0,
+            "primal_rel_linf": 0,
+            "receipts_verified": 1,
+            "reward_policy": "zero",
+            "schema_version": 1,
+            "source_edges_sha256": "04e57833c91a915c2d4a2aa66cf014f39e87cfdd29d10dafa08a6660747e599a",
+            "source_priors_sha256": "fb18a43532dd0dd6ee784570e83c272ed16c802165494f3db427808f60b02b0f",
+            "status": "SUCCESS",
+            "updated_at": "2027-01-01T22:00:21.710753+00:00",
+            "write_seq": 28
+          },
+          "reader_receipts": [
+            {
+              "exploration_pulls": 0,
+              "generation_id": "f311a2d2a1fec526f1bb6715d23bc8c282865fa2fbfe6755f011e99301e27bc7",
+              "reader_id": "pkg148-live-planner-b",
+              "total_steps": 1312,
+              "verified": 1
+            },
+            {
+              "exploration_pulls": 636,
+              "generation_id": "f311a2d2a1fec526f1bb6715d23bc8c282865fa2fbfe6755f011e99301e27bc7",
+              "reader_id": "pkg148-live-planner-a",
+              "total_steps": 656,
+              "verified": 1
+            }
+          ],
+          "assignment_sample": [
+            {
+              "channel": "head",
+              "generation_id": "f311a2d2a1fec526f1bb6715d23bc8c282865fa2fbfe6755f011e99301e27bc7",
+              "is_exploration": 1,
+              "rank": 12,
+              "step": 12,
+              "target_key": "cetus-clmm::acl::add_role"
+            },
+            {
+              "channel": "head",
+              "generation_id": "f311a2d2a1fec526f1bb6715d23bc8c282865fa2fbfe6755f011e99301e27bc7",
+              "is_exploration": 1,
+              "rank": 11,
+              "step": 11,
+              "target_key": "cetus-clmm::partner::create_partner"
+            },
+            {
+              "channel": "head",
+              "generation_id": "f311a2d2a1fec526f1bb6715d23bc8c282865fa2fbfe6755f011e99301e27bc7",
+              "is_exploration": 1,
+              "rank": 10,
+              "step": 10,
+              "target_key": "scallop::reserve::borrow_flash_loan"
+            },
+            {
+              "channel": "head",
+              "generation_id": "f311a2d2a1fec526f1bb6715d23bc8c282865fa2fbfe6755f011e99301e27bc7",
+              "is_exploration": 1,
+              "rank": 9,
+              "step": 9,
+              "target_key": "cetus-clmm::factory::add_allowed_list"
+            }
+          ],
+          "assignment_rows_total": 72,
+          "source_priors_file_sha256": "fb18a43532dd0dd6ee784570e83c272ed16c802165494f3db427808f60b02b0f",
+          "source_priors_sha256_matches": true,
+          "feedback_status": {
+            "bus": {
+              "assignment_count": 12,
+              "atomic": true,
+              "bus_path": "/srv/shadow/prod/ipc/shadow_ipc_bus.sqlite3",
+              "consumer": "rust_controller shadow_ipc_bus.sqlite3 leontief_ucb1_* reader",
+              "generation_bound": true,
+              "generation_id": "f311a2d2a1fec526f1bb6715d23bc8c282865fa2fbfe6755f011e99301e27bc7",
+              "journal_mode": "wal",
+              "legacy_artifact_removed": false,
+              "receipt_count": 2,
+              "schema_version": 1,
+              "status": "SUCCESS",
+              "updated_at": "2027-01-01T22:02:27.711333+00:00",
+              "write_seq": 29,
+              "writer": "research.quality_atlas.release_learning"
+            },
+            "bus_path": "/srv/shadow/prod/ipc/shadow_ipc_bus.sqlite3",
+            "contagion": {
+              "adjoint_rel_l1": 0,
+              "edges": 236,
+              "nodes": 212,
+              "primal_rel_l1": 0,
+              "spectral_radius": 0
+            },
+            "generation": {
+              "checkpoint_seq": 341905794,
+              "snapshot_sha256": "f311a2d2a1fec526f1bb6715d23bc8c282865fa2fbfe6755f011e99301e27bc7"
+            },
+            "priors_count": 648,
+            "queue": {
+              "entry_count": 636,
+              "exploration_ratio": 0.4847560975609756,
+              "gamma_decay_active": true,
+              "quarantined_count": 12,
+              "total_steps": 1312
+            },
+            "receipts": {
+              "count": 2,
+              "reader_ids": [
+                "pkg148-live-planner-a",
+                "pkg148-live-planner-b"
+              ],
+              "verified": true
+            },
+            "status": "SUCCESS"
+          },
+          "cognitive_receipt_or_generation_consumed": false,
+          "verdict": "Leontief/UCB writer->reader->effect is live on its own measured-priors generation, but no consumed reference to the COGNITIVE receipt/generation exists in the inspected IPC JSON or any SQLite TEXT column."
+        },
+        "framework_control": {
+          "status": "LIVE",
+          "ipc_movy_control_rows": 4,
+          "controls": [
+            {
+              "target_name": "suilend",
+              "checkpoint": 341905794,
+              "package_digest": "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf",
+              "include_functions_csv": "lending_market::borrow_request,core::entry",
+              "pyth_status": "VERIFIED_149B",
+              "updated_at_ms": 1798821684389
+            },
+            {
+              "target_name": "navi_prime",
+              "checkpoint": 341905794,
+              "package_digest": "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca",
+              "include_functions_csv": "core::entry",
+              "pyth_status": "VERIFIED_149B",
+              "updated_at_ms": 1798821684389
+            },
+            {
+              "target_name": "aftermath",
+              "checkpoint": 341905794,
+              "package_digest": "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c",
+              "include_functions_csv": "core::entry",
+              "pyth_status": "VERIFIED_149B",
+              "updated_at_ms": 1798821684389
+            },
+            {
+              "target_name": "cetus_clmm",
+              "checkpoint": 341905794,
+              "package_digest": "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+              "include_functions_csv": "core::entry",
+              "pyth_status": "VERIFIED_149B",
+              "updated_at_ms": 1798821684389
+            }
+          ],
+          "journal_evidence": [
+            "Jan 01 21:58:42 shadow-vm1 bash[2145870]: [GraphHints] source_backend=ladybug policy=ladybug_first_legacy_kuzu_alias source=shm_arrow_lbug:/srv/shadow/prod/ipc/lbug_l2_w1_w10.arrow@1aaf26ea722013591407969b75a046d15d7dfef53948a79ee6f747564533caaa",
+            "Jan 01 21:58:42 shadow-vm1 bash[2145870]: [KuzuCache] outcome=FreshIndex hints=5 source=shm_arrow_lbug:/srv/shadow/prod/ipc/lbug_l2_w1_w10.arrow@1aaf26ea722013591407969b75a046d15d7dfef53948a79ee6f747564533caaa",
+            "Jan 01 21:59:42 shadow-vm1 bash[2145870]: [GraphHints] source_backend=ladybug policy=ladybug_first_legacy_kuzu_alias source=shm_arrow_lbug:/srv/shadow/prod/ipc/lbug_l2_w1_w10.arrow@1aaf26ea722013591407969b75a046d15d7dfef53948a79ee6f747564533caaa",
+            "Jan 01 21:59:43 shadow-vm1 bash[2145870]: [KuzuCache] outcome=FreshIndex hints=0 source=shm_arrow_lbug:/srv/shadow/prod/ipc/lbug_l2_w1_w10.arrow@1aaf26ea722013591407969b75a046d15d7dfef53948a79ee6f747564533caaa",
+            "Jan 01 22:00:43 shadow-vm1 bash[2145870]: [GraphHints] source_backend=ladybug policy=ladybug_first_legacy_kuzu_alias source=shm_arrow_lbug:/srv/shadow/prod/ipc/lbug_l2_w1_w10.arrow@4ba05974af1f72ea350d33e7d615f940e9fa36fdb43556c194c6dadfebb01065",
+            "Jan 01 22:00:43 shadow-vm1 bash[2145870]: [KuzuCache] outcome=FreshIndex hints=5 source=shm_arrow_lbug:/srv/shadow/prod/ipc/lbug_l2_w1_w10.arrow@4ba05974af1f72ea350d33e7d615f940e9fa36fdb43556c194c6dadfebb01065",
+            "Jan 01 22:01:45 shadow-vm1 bash[2145870]: [GraphHints] source_backend=ladybug policy=ladybug_first_legacy_kuzu_alias source=shm_arrow_lbug:/srv/shadow/prod/ipc/lbug_l2_w1_w10.arrow@4ba05974af1f72ea350d33e7d615f940e9fa36fdb43556c194c6dadfebb01065",
+            "Jan 01 22:01:45 shadow-vm1 bash[2145870]: [KuzuCache] outcome=FreshIndex hints=6 source=shm_arrow_lbug:/srv/shadow/prod/ipc/lbug_l2_w1_w10.arrow@4ba05974af1f72ea350d33e7d615f940e9fa36fdb43556c194c6dadfebb01065"
+          ],
+          "movy_control": {
+            "checkpoint": 341905794,
+            "cognee_penalty": -0.4,
+            "kuzu_hints_count": 13,
+            "kuzu_read_outcome": null,
+            "kuzu_source_detail": null,
+            "package_digest": "0xdee9",
+            "selected_arm": "Movy_Concolic",
+            "source_backend": "missing",
+            "target_name": "deepbook",
+            "ucb1_score": 0.76,
+            "updated_at_ms": 1798722117735,
+            "vulnerability_knowledge_context": null
+          },
+          "movy_control_ipc": {
+            "checkpoint": 341905794,
+            "cognee_penalty": -0.4,
+            "kuzu_hints_count": 5,
+            "kuzu_read_outcome": "LockedDegraded",
+            "kuzu_source_detail": "kuzu_lock_backoff_remaining_secs=29",
+            "package_digest": "0xdee9",
+            "selected_arm": "Movy_Concolic",
+            "source_backend": "kuzu_legacy_fallback",
+            "target_name": "ipc",
+            "ucb1_score": 0.76,
+            "updated_at_ms": 1798840288367,
+            "vulnerability_knowledge_context": {
+              "calibration_pairs_count": 16,
+              "couplings_matched": [],
+              "defect_classes_matched": [
+                "C3",
+                "D4",
+                "E1",
+                "F5"
+              ],
+              "domain_patterns_matched": 5,
+              "group1_findings_matched": 0,
+              "knowledge_stores_active": 0,
+              "propertyspec_templates_count": 20
+            }
+          },
+          "cross_framework_status": {
+            "domain_knowledge": {
+              "advanced_domain_catalog_present": true,
+              "knowledge_store_files": 0
+            },
+            "generated_at": "2027-01-01T21:58:24.503007+00:00",
+            "graph_sources": {
+              "cpg_arrow_path": null,
+              "cpg_source_backend": "missing",
+              "graph_hint_policy": "ladybug_first_legacy_kuzu_alias",
+              "l2_arrow_path": "/srv/shadow/prod/ipc/lbug_l2_w1_w10.arrow",
+              "l2_source_backend": "ladybug",
+              "ladybug_db_path": "/srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug",
+              "ladybug_db_present": true,
+              "source_backend": "ladybug"
+            },
+            "ladybug_status": "SKIPPED_NO_LBUG",
+            "leontief_source": "jetson_arrow_live",
+            "source_backend": "ladybug",
+            "status": "OK"
+          }
+        }
+      },
+      "stores": {
+        "cpg_file": {
+          "path": "/srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug",
+          "exists": true,
+          "bytes": 87457792,
+          "mtime_ns": 1798840283631130000,
+          "sha256": "c07142744e0f2feb9cc994fe104110a19415cfef08cd88902bc4cf64a5b43d78",
+          "stable_during_hash": true,
+          "hash_scope": "live file bytes, non-atomic read; not a database checkpoint"
+        },
+        "cpg_wal": {
+          "path": "/srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug.wal",
+          "exists": true,
+          "bytes": 8681720,
+          "mtime_ns": 1798840824087992600,
+          "sha256": "c780ddd85db963ea127186a1a94b5fc02a1945bd62778721f867bb64e8cab2eb",
+          "stable_during_hash": false,
+          "hash_scope": "live file bytes, non-atomic read; not a database checkpoint"
+        },
+        "depth_file": {
+          "path": "/srv/shadow/prod/data/memory/ladybug_cpg_depth_v1.lbug",
+          "exists": false
+        },
+        "depth_wal": {
+          "path": "/srv/shadow/prod/data/memory/ladybug_cpg_depth_v1.lbug.wal",
+          "exists": false
+        },
+        "memory_lbug_arrow": {
+          "path": "/srv/shadow/prod/data/memory/lbug_l2_w1_w10.arrow",
+          "exists": true,
+          "bytes": 2596992,
+          "mtime_ns": 1798840816651076400,
+          "sha256": "4ba05974af1f72ea350d33e7d615f940e9fa36fdb43556c194c6dadfebb01065",
+          "stable_during_hash": true,
+          "hash_scope": "live file bytes, non-atomic read; not a database checkpoint",
+          "readable": true,
+          "kind": "stream",
+          "rows": 9729,
+          "columns": [
+            "target",
+            "module",
+            "protocol",
+            "defect_class",
+            "w_predicate",
+            "pattern_id",
+            "category",
+            "title",
+            "relation_hint"
+          ],
+          "w_distribution": {
+            "W10_UPGRADE_STORAGE_MISMATCH": 10,
+            "W1_UNCHECKED_SHARED_OBJECT": 11,
+            "W2_VERSION_GUARD": 10,
+            "W3_ORACLE_BOUNDARY": 10,
+            "W4:reads_feed_writes_shared": 178,
+            "W4_LAG_WINDOW_BREAKER": 10,
+            "W5_CAPABILITY_OWNERSHIP": 10,
+            "W6_CAPABILITY_LEAK": 10,
+            "W7_PRECISION_ARITHMETIC": 10,
+            "W8_REENTRANCY_HOT_POTATO": 10,
+            "W9_STALE_TAINT_FLOW": 10,
+            "W_LBUG_CPG": 9450
+          },
+          "w11_labels": [],
+          "schema_metadata": {
+            "source_backend": "ladybug",
+            "input_source_backend": "ladybug",
+            "updated_at": "2027-01-01T22:00:16Z",
+            "static_facts_count": "0",
+            "skry_edges_count": "0"
+          }
+        },
+        "ipc_lbug_arrow": {
+          "path": "/srv/shadow/prod/ipc/lbug_l2_w1_w10.arrow",
+          "exists": true,
+          "bytes": 2596992,
+          "mtime_ns": 1798840816637076500,
+          "sha256": "4ba05974af1f72ea350d33e7d615f940e9fa36fdb43556c194c6dadfebb01065",
+          "stable_during_hash": true,
+          "hash_scope": "live file bytes, non-atomic read; not a database checkpoint",
+          "readable": true,
+          "kind": "stream",
+          "rows": 9729,
+          "columns": [
+            "target",
+            "module",
+            "protocol",
+            "defect_class",
+            "w_predicate",
+            "pattern_id",
+            "category",
+            "title",
+            "relation_hint"
+          ],
+          "w_distribution": {
+            "W10_UPGRADE_STORAGE_MISMATCH": 10,
+            "W1_UNCHECKED_SHARED_OBJECT": 11,
+            "W2_VERSION_GUARD": 10,
+            "W3_ORACLE_BOUNDARY": 10,
+            "W4:reads_feed_writes_shared": 178,
+            "W4_LAG_WINDOW_BREAKER": 10,
+            "W5_CAPABILITY_OWNERSHIP": 10,
+            "W6_CAPABILITY_LEAK": 10,
+            "W7_PRECISION_ARITHMETIC": 10,
+            "W8_REENTRANCY_HOT_POTATO": 10,
+            "W9_STALE_TAINT_FLOW": 10,
+            "W_LBUG_CPG": 9450
+          },
+          "w11_labels": [],
+          "schema_metadata": {
+            "source_backend": "ladybug",
+            "input_source_backend": "ladybug",
+            "updated_at": "2027-01-01T22:00:16Z",
+            "static_facts_count": "0",
+            "skry_edges_count": "0"
+          }
+        },
+        "memory_leontief_arrow": {
+          "path": "/srv/shadow/prod/data/memory/leontief_atlas_priors.arrow",
+          "exists": true,
+          "bytes": 1029458,
+          "mtime_ns": 1798840311524836000,
+          "sha256": "649c2e524162489e3eee979da7ad3db2331c530d81dc33888ee5a9b6af2ff32c",
+          "stable_during_hash": true,
+          "hash_scope": "live file bytes, non-atomic read; not a database checkpoint",
+          "readable": true,
+          "kind": "file",
+          "rows": 648,
+          "columns": [
+            "doc_package_key",
+            "move_package_digest",
+            "module_fn",
+            "stage_effort_x",
+            "adjoint_y",
+            "bounded_e1_prior",
+            "e1_prior_bonus",
+            "spectral_radius_hat",
+            "kappa_cond",
+            "condition_number",
+            "checkpoint_seq",
+            "truncated",
+            "primal_effort",
+            "adjoint_leverage",
+            "supra_diim_q",
+            "max_plus_gain",
+            "leontief_total_effort",
+            "adjoint_sensitivity",
+            "thf_cycle_score",
+            "e1_prior_raw",
+            "stage_tier",
+            "version_affected",
+            "privilege_score_u64",
+            "contagion_amplification",
+            "imported_at_unix",
+            "describes_code_at_cp",
+            "modeled_effect_lag_ticks",
+            "scenario_only",
+            "target_key",
+            "protocol_slug",
+            "target_id",
+            "mission_id",
+            "recommended_arm",
+            "imported_at",
+            "describes_code_at",
+            "modeled_effect_lag",
+            "hdc_hv64_hex",
+            "snapshot_sha256"
+          ],
+          "schema_metadata": {
+            "generation_id": "gen-341905794-f311a2d2a1fec526",
+            "snapshot_sha256": "f311a2d2a1fec526f1bb6715d23bc8c282865fa2fbfe6755f011e99301e27bc7",
+            "checkpoint_seq": "341905794",
+            "imported_at": "2027-01-01T21:51:51.137387+00:00",
+            "function_rows_count": "631"
+          }
+        },
+        "ipc_leontief_arrow": {
+          "path": "/srv/shadow/prod/ipc/leontief_atlas_priors.arrow",
+          "exists": true,
+          "bytes": 1029458,
+          "mtime_ns": 1798840311538395400,
+          "sha256": "649c2e524162489e3eee979da7ad3db2331c530d81dc33888ee5a9b6af2ff32c",
+          "stable_during_hash": true,
+          "hash_scope": "live file bytes, non-atomic read; not a database checkpoint",
+          "readable": true,
+          "kind": "file",
+          "rows": 648,
+          "columns": [
+            "doc_package_key",
+            "move_package_digest",
+            "module_fn",
+            "stage_effort_x",
+            "adjoint_y",
+            "bounded_e1_prior",
+            "e1_prior_bonus",
+            "spectral_radius_hat",
+            "kappa_cond",
+            "condition_number",
+            "checkpoint_seq",
+            "truncated",
+            "primal_effort",
+            "adjoint_leverage",
+            "supra_diim_q",
+            "max_plus_gain",
+            "leontief_total_effort",
+            "adjoint_sensitivity",
+            "thf_cycle_score",
+            "e1_prior_raw",
+            "stage_tier",
+            "version_affected",
+            "privilege_score_u64",
+            "contagion_amplification",
+            "imported_at_unix",
+            "describes_code_at_cp",
+            "modeled_effect_lag_ticks",
+            "scenario_only",
+            "target_key",
+            "protocol_slug",
+            "target_id",
+            "mission_id",
+            "recommended_arm",
+            "imported_at",
+            "describes_code_at",
+            "modeled_effect_lag",
+            "hdc_hv64_hex",
+            "snapshot_sha256"
+          ],
+          "schema_metadata": {
+            "generation_id": "gen-341905794-f311a2d2a1fec526",
+            "snapshot_sha256": "f311a2d2a1fec526f1bb6715d23bc8c282865fa2fbfe6755f011e99301e27bc7",
+            "checkpoint_seq": "341905794",
+            "imported_at": "2027-01-01T21:51:51.137387+00:00",
+            "function_rows_count": "631"
+          }
+        },
+        "ipc_bus": {
+          "path": "/srv/shadow/prod/ipc/shadow_ipc_bus.sqlite3",
+          "exists": true,
+          "bytes": 2039808,
+          "mtime_ns": 1798840821714019300,
+          "sha256": "c67a893561fa38ad660e63f2d4e6c61d75b3bb8d4e9bc492434896d3baa6e562",
+          "stable_during_hash": true
+        },
+        "ipc_bus_wal": {
+          "path": "/srv/shadow/prod/ipc/shadow_ipc_bus.sqlite3-wal",
+          "exists": true,
+          "bytes": 4235392,
+          "mtime_ns": 1798840821710019300,
+          "sha256": "1f4a2368fe7c9ca9f18cefea9dcb13458bb037a8d8593ee48f483772bbca09c7",
+          "stable_during_hash": true
+        },
+        "ipc_bus_shm": {
+          "path": "/srv/shadow/prod/ipc/shadow_ipc_bus.sqlite3-shm",
+          "exists": true,
+          "bytes": 32768,
+          "mtime_ns": 1798840821710019300,
+          "sha256": "2450ac63c67d49f7592fa1ba97f29d4aabf0b66c9dbfb8b7eed2fb3f57339635",
+          "stable_during_hash": true
+        },
+        "decision_artifacts": {
+          "/srv/shadow/prod/ipc/multi_graph_feedback_status.json": {
+            "path": "/srv/shadow/prod/ipc/multi_graph_feedback_status.json",
+            "exists": true,
+            "bytes": 37075,
+            "mtime_ns": 1798840821731888600,
+            "sha256": "e64a62dddb78e0351e066bd8e7bebb5ec1cd611feb613c46de3fc8a817ed79e7",
+            "stable_during_hash": true
+          },
+          "/srv/shadow/prod/ipc/unified_math_prob_inputs.json": {
+            "path": "/srv/shadow/prod/ipc/unified_math_prob_inputs.json",
+            "exists": true,
+            "bytes": 11531,
+            "mtime_ns": 1798840704460818000,
+            "sha256": "ca06ddfb963b134df5f7396a35cd24d8f3fc181facde47d1a09a0062ff4802f1",
+            "stable_during_hash": true
+          },
+          "/srv/shadow/prod/ipc/leontief_atlas_priors.json": {
+            "path": "/srv/shadow/prod/ipc/leontief_atlas_priors.json",
+            "exists": true,
+            "bytes": 1499983,
+            "mtime_ns": 1798840311574267000,
+            "sha256": "fb18a43532dd0dd6ee784570e83c272ed16c802165494f3db427808f60b02b0f",
+            "stable_during_hash": true
+          },
+          "/srv/shadow/prod/ipc/movy_control.json": {
+            "path": "/srv/shadow/prod/ipc/movy_control.json",
+            "exists": true,
+            "bytes": 14362,
+            "mtime_ns": 1798722117734284500,
+            "sha256": "5fa4cb75dd08a7cf037585392999fb9b6f89432ad521e300f471ff9499458434",
+            "stable_during_hash": true
+          },
+          "/srv/shadow/prod/ipc/movy_control_ipc.json": {
+            "path": "/srv/shadow/prod/ipc/movy_control_ipc.json",
+            "exists": true,
+            "bytes": 19190,
+            "mtime_ns": 1798840295986626800,
+            "sha256": "dbe62d4a09ff413cce1ca112f09baa3cb0d18848b83e52e3efd3d87b6a76cfd9",
+            "stable_during_hash": true
+          },
+          "/srv/shadow/prod/ipc/cross_framework_bridge_status.json": {
+            "path": "/srv/shadow/prod/ipc/cross_framework_bridge_status.json",
+            "exists": true,
+            "bytes": 4712,
+            "mtime_ns": 1798840704503602700,
+            "sha256": "b2a3dbfdb7335834cb8292583d33c8e67da16fb674c962019cc33d4adb6b4fdf",
+            "stable_during_hash": true
+          },
+          "/srv/shadow/prod/data/memory/cognee_feedback.json": {
+            "path": "/srv/shadow/prod/data/memory/cognee_feedback.json",
+            "exists": true,
+            "bytes": 3407,
+            "mtime_ns": 1798722120532249600,
+            "sha256": "271bb389f0e734d2a748eb9405ea3ac6bba1590b0e1920731eba330ce986debb",
+            "stable_during_hash": true
+          },
+          "/srv/shadow/prod/data/memory/ucb1_bi_telemetry.jsonl": {
+            "path": "/srv/shadow/prod/data/memory/ucb1_bi_telemetry.jsonl",
+            "exists": true,
+            "bytes": 4046,
+            "mtime_ns": 1798722120453250600,
+            "sha256": "8aa3c43c66e8213b47b60a037c17d9f05d4ae8ebb79458d18f499a6cb8a7462e",
+            "stable_during_hash": true
+          },
+          "/srv/shadow/prod/data/memory/closed_loop_receipts.jsonl": {
+            "path": "/srv/shadow/prod/data/memory/closed_loop_receipts.jsonl",
+            "exists": true,
+            "bytes": 3877,
+            "mtime_ns": 1798722120453250600,
+            "sha256": "b6618816de9815e8b2f7033f6e99835d5671f27e604af34c046792fe9cea6d3a",
+            "stable_during_hash": true
+          }
+        }
+      },
+      "ipc_reference_scan": {
+        "json_scans": {
+          "/srv/shadow/prod/ipc/cross_framework_bridge_status.json": {
+            "cognitive_bridge_prefix_count": 0,
+            "receipt_id_count": 0,
+            "source_generation_count": 0,
+            "w11_predicate_count": 0
+          },
+          "/srv/shadow/prod/ipc/leontief_atlas_priors.json": {
+            "cognitive_bridge_prefix_count": 0,
+            "receipt_id_count": 0,
+            "source_generation_count": 0,
+            "w11_predicate_count": 0
+          },
+          "/srv/shadow/prod/ipc/movy_control.json": {
+            "cognitive_bridge_prefix_count": 0,
+            "receipt_id_count": 0,
+            "source_generation_count": 0,
+            "w11_predicate_count": 0
+          },
+          "/srv/shadow/prod/ipc/movy_control_ipc.json": {
+            "cognitive_bridge_prefix_count": 0,
+            "receipt_id_count": 0,
+            "source_generation_count": 0,
+            "w11_predicate_count": 0
+          },
+          "/srv/shadow/prod/ipc/multi_graph_feedback_status.json": {
+            "cognitive_bridge_prefix_count": 0,
+            "receipt_id_count": 0,
+            "source_generation_count": 0,
+            "w11_predicate_count": 0
+          },
+          "/srv/shadow/prod/ipc/unified_math_prob_inputs.json": {
+            "cognitive_bridge_prefix_count": 0,
+            "receipt_id_count": 0,
+            "source_generation_count": 0,
+            "w11_predicate_count": 0
+          }
+        },
+        "sqlite_matches": []
+      },
+      "next_missing_writer_reader_effect_link": "Grounded W11 writer -> /srv/shadow/prod/data/memory/ladybug_cpg_depth_v1.lbug -> fresh read-only W11PredicateNode reader -> generation-bound IPC/Leontief/UCB/framework assignment. The depth store and W11 rows are absent, so this chain has not started.",
+      "next_missing_cognitive_link": "Persist/export the verified COGNITIVE generation or KnowledgeDecisionNode into a generation-bound IPC control artifact and prove a Leontief/UCB/framework reader receipt and changed decision. Current direct domain/Cognee effects do not consume the COGNITIVE receipt generation.",
+      "auxiliary_probe_notes": {
+        "VerifiedBounty_sample_query": "Binder exception: Cannot find property protocol for n.",
+        "manual_is_stale_note": "The actual engine reader is authoritative here because DomainPatternNode.is_stale is NULL on the selected rows; the engine treats NULL as usable while a naive SQL is_stale=false filter does not."
+      }
+    },
+    "VM2": {
+      "host": "azureuser@20.84.49.17",
+      "deployed_commit": {
+        "status": "LIVE",
+        "full": "300fed496c770d0d218df5afe4a0f7a61c757ff7",
+        "matches_requested_300fed49": true,
+        "repo": "/srv/shadow/prod/repo"
+      },
+      "status": "PARTIAL",
+      "components": {
+        "w11": {
+          "status": "MISSING",
+          "missing_not_measured_zero": true,
+          "predicate_version": "W11-v1",
+          "canonical_depth_store": {
+            "path": "/srv/shadow/prod/data/memory/ladybug_cpg_depth_v1.lbug",
+            "exists": false
+          },
+          "depth_reader": {
+            "open": false,
+            "reason": "canonical depth store and no override were found",
+            "status": "MISSING"
+          },
+          "environment_override_found": false,
+          "dedicated_cpg_query": {
+            "error": "Binder exception: Table W11PredicateNode does not exist.",
+            "ok": false,
+            "query": "MATCH (w:W11PredicateNode) RETURN count(w)"
+          },
+          "engine_readback": {
+            "predicate_version": "W11-v1",
+            "rows": [],
+            "status": "MISSING"
+          },
+          "arrow_w11_labels": [],
+          "separation_note": "W11 is a separate depth predicate and is intentionally absent from the dedicated CPG schema and W1..W10 Arrow; no depth store or W11 row exists on this VM."
+        },
+        "w1_w10": {
+          "status": "LIVE",
+          "dedicated_cpg_L2WTargetNode": {
+            "count": 79460,
+            "status": "MEASURED"
+          },
+          "dedicated_cpg_distribution": {
+            "": 50,
+            "W10_REENTRANCY_INVARIANT": 22396,
+            "W10_REENTRANCY_INVARIANT:ARITH-04": 19948,
+            "W10_REENTRANCY_INVARIANT:SOLVENCY-CONSERVATION": 2135,
+            "W10_UPGRADE_STORAGE_MISMATCH": 10,
+            "W1_CAPABILITY_ACCESS": 11,
+            "W1_UNCHECKED_SHARED_OBJECT": 1406,
+            "W1_UNCHECKED_SHARED_OBJECT:CAP-01": 20173,
+            "W1_UNCHECKED_SHARED_OBJECT:CAP_01_ADMIN_BYPASS": 1602,
+            "W1_UNCHECKED_SHARED_OBJECT:DOM-SCALLOP-ISOLATION-002": 2135,
+            "W2_VERSION_GUARD": 10,
+            "W3_ORACLE_BOUNDARY": 10,
+            "W4_FLASH_LOAN_ARBITRAGE": 609,
+            "W4_FLASH_LOAN_ARBITRAGE:M5_FLASH_LOAN_HOT_POTATO_SOLVENCY": 761,
+            "W4_FLASH_LOAN_ARBITRAGE:M7_CROSS_POOL_RECEIPT_REPAY_CONSERVATION": 761,
+            "W4_LAG_WINDOW_BREAKER": 10,
+            "W5_CAPABILITY_OWNERSHIP": 10,
+            "W5_ORACLE_STALENESS_EXPONENT": 157,
+            "W5_ORACLE_STALENESS_EXPONENT:DOM-PYTH-STALENESS-006": 520,
+            "W5_ORACLE_STALENESS_EXPONENT:DOM-TURBOS-SQRT-PRICE-013": 1879,
+            "W5_ORACLE_STALENESS_EXPONENT:ORAC-05": 520,
+            "W6_CAPABILITY_LEAK": 10,
+            "W6_COIN_SPLIT_UNDERFLOW:ARITH-04": 1879,
+            "W7_PACKAGE_UPGRADE_REGRESSION:UPG-09": 1602,
+            "W7_PRECISION_ARITHMETIC": 10,
+            "W8_HOT_POTATO_EVASION:HOT_POTATO_RECEIPT": 761,
+            "W8_REENTRANCY_HOT_POTATO": 10,
+            "W8_STATIC_INVARIANT": 65,
+            "W9_STALE_TAINT_FLOW": 10
+          },
+          "canonical_w1_w10_arrow_rows": 164,
+          "arrow_total_rows": 164,
+          "arrow_distribution": {
+            "W10_UPGRADE_STORAGE_MISMATCH": 10,
+            "W1_CAPABILITY_ACCESS": 1,
+            "W1_UNCHECKED_SHARED_OBJECT": 11,
+            "W2_VERSION_GUARD": 10,
+            "W3_ORACLE_BOUNDARY": 10,
+            "W4_LAG_WINDOW_BREAKER": 10,
+            "W5_CAPABILITY_OWNERSHIP": 10,
+            "W6_CAPABILITY_LEAK": 10,
+            "W7_PRECISION_ARITHMETIC": 10,
+            "W8_REENTRANCY_HOT_POTATO": 10,
+            "W8_STATIC_INVARIANT": 62,
+            "W9_STALE_TAINT_FLOW": 10
+          },
+          "memory_ipc_sha256_equal": true,
+          "memory_arrow": {
+            "path": "/srv/shadow/prod/data/memory/lbug_l2_w1_w10.arrow",
+            "exists": true,
+            "bytes": 45984,
+            "mtime_ns": 1798840707634622700,
+            "sha256": "cb78513a9c03f0b79a95b2b62abe0a109800e56a2f66aa8b8dab5a3891f2670f",
+            "stable_during_hash": true,
+            "hash_scope": "live file bytes, non-atomic read; not a database checkpoint",
+            "readable": true,
+            "kind": "stream",
+            "rows": 164,
+            "columns": [
+              "target",
+              "module",
+              "protocol",
+              "defect_class",
+              "w_predicate",
+              "pattern_id",
+              "category",
+              "title",
+              "relation_hint"
+            ],
+            "w_distribution": {
+              "W10_UPGRADE_STORAGE_MISMATCH": 10,
+              "W1_CAPABILITY_ACCESS": 1,
+              "W1_UNCHECKED_SHARED_OBJECT": 11,
+              "W2_VERSION_GUARD": 10,
+              "W3_ORACLE_BOUNDARY": 10,
+              "W4_LAG_WINDOW_BREAKER": 10,
+              "W5_CAPABILITY_OWNERSHIP": 10,
+              "W6_CAPABILITY_LEAK": 10,
+              "W7_PRECISION_ARITHMETIC": 10,
+              "W8_REENTRANCY_HOT_POTATO": 10,
+              "W8_STATIC_INVARIANT": 62,
+              "W9_STALE_TAINT_FLOW": 10
+            },
+            "w11_labels": [],
+            "schema_metadata": {
+              "source_backend": "ladybug",
+              "input_source_backend": "ladybug",
+              "updated_at": "2027-01-01T21:58:27Z",
+              "static_facts_count": "63",
+              "skry_edges_count": "62"
+            }
+          },
+          "ipc_arrow": {
+            "path": "/srv/shadow/prod/ipc/lbug_l2_w1_w10.arrow",
+            "exists": true,
+            "bytes": 45984,
+            "mtime_ns": 1798840707633623000,
+            "sha256": "cb78513a9c03f0b79a95b2b62abe0a109800e56a2f66aa8b8dab5a3891f2670f",
+            "stable_during_hash": true,
+            "hash_scope": "live file bytes, non-atomic read; not a database checkpoint",
+            "readable": true,
+            "kind": "stream",
+            "rows": 164,
+            "columns": [
+              "target",
+              "module",
+              "protocol",
+              "defect_class",
+              "w_predicate",
+              "pattern_id",
+              "category",
+              "title",
+              "relation_hint"
+            ],
+            "w_distribution": {
+              "W10_UPGRADE_STORAGE_MISMATCH": 10,
+              "W1_CAPABILITY_ACCESS": 1,
+              "W1_UNCHECKED_SHARED_OBJECT": 11,
+              "W2_VERSION_GUARD": 10,
+              "W3_ORACLE_BOUNDARY": 10,
+              "W4_LAG_WINDOW_BREAKER": 10,
+              "W5_CAPABILITY_OWNERSHIP": 10,
+              "W6_CAPABILITY_LEAK": 10,
+              "W7_PRECISION_ARITHMETIC": 10,
+              "W8_REENTRANCY_HOT_POTATO": 10,
+              "W8_STATIC_INVARIANT": 62,
+              "W9_STALE_TAINT_FLOW": 10
+            },
+            "w11_labels": [],
+            "schema_metadata": {
+              "source_backend": "ladybug",
+              "input_source_backend": "ladybug",
+              "updated_at": "2027-01-01T21:58:27Z",
+              "static_facts_count": "63",
+              "skry_edges_count": "62"
+            }
+          },
+          "consumer": "Active loop validates the Ladybug Arrow; movy_control.json reports source_backend=ladybug, but current hints and SQLite control are empty."
+        },
+        "ast_cfg_taint": {
+          "status": "LIVE",
+          "nodes": {
+            "AstNode": 1759696,
+            "CalibrationPairNode": 16,
+            "CfgBlock": 9288,
+            "CogneeFeedbackNode": 21,
+            "CpgNode": 38194,
+            "DefectClass30": 30,
+            "DefectClassNode": 0,
+            "DomainPatternNode": 58461,
+            "DualGraphNode": 223,
+            "FunctionNode": 9131,
+            "KnowledgeDecisionNode": 1,
+            "L2WTargetNode": 79460,
+            "MovyFunctionNode": 220,
+            "MultiDefectComboNode": 5279,
+            "ProgramNode": 15,
+            "PropertySpecTemplateNode": 50,
+            "ProtocolNode": 42,
+            "SharedObjectNode": 22,
+            "SophiaEpisode": 5426,
+            "StoreProvenanceNode": 3,
+            "TaintFlow": 1,
+            "VerificationNode": 17,
+            "VerifiedBounty": 2
+          },
+          "edges": {
+            "AST_CHILD": 1758952,
+            "AST_OF_FUNCTION": 8910,
+            "CALLS_CPG": 0,
+            "CFG_NEXT": 383,
+            "CFG_OF_FUNCTION": 9288,
+            "CHECKS_SENDER": 0,
+            "CPG_ACQUIRES": 0,
+            "CPG_CALLS": 0,
+            "CausalChainEdge": 0,
+            "DATA_DEP": 361,
+            "GUARDS": 0,
+            "MovyCallsEdge": 0,
+            "PATTERN_MATCHES_CPG": 0,
+            "READS_FEED": 0,
+            "TAINT_REACHES": 1,
+            "TAINT_SINKS_INTO": 1,
+            "TAINT_SOURCE_OF": 1,
+            "TAKES_CAP": 0,
+            "UPGRADED_FROM": 3,
+            "WRAPS_OBJECT": 0,
+            "WRITES_SHARED": 0
+          },
+          "samples": {
+            "CFG_NEXT": {
+              "ok": true,
+              "rows": [
+                [
+                  "CFG_PKG164VM2::math_u128::overflowing_add::bb0",
+                  "CFG_PKG164VM2::math_u128::overflowing_add::bb2",
+                  "grounded:move_compiler:cond_false",
+                  ""
+                ],
+                [
+                  "CFG_PKG164VM2::math_u128::overflowing_add::bb0",
+                  "CFG_PKG164VM2::math_u128::overflowing_add::bb1",
+                  "grounded:move_compiler:fallthrough",
+                  ""
+                ],
+                [
+                  "CFG_PKG164VM2::math_u128::overflowing_add::bb1",
+                  "CFG_PKG164VM2::math_u128::overflowing_add::bb3",
+                  "grounded:move_compiler:jump",
+                  ""
+                ]
+              ]
+            },
+            "DATA_DEP": {
+              "ok": true,
+              "rows": [
+                [
+                  "AST_IR_68cbf3ace0176b2a25bbc68a2fee18055e92f7d0",
+                  "AST_IR_deebe86cef8eed20bcadc608f6db2c2229c75679",
+                  "sum",
+                  "grounded:move_compiler:def_use"
+                ],
+                [
+                  "AST_IR_68cbf3ace0176b2a25bbc68a2fee18055e92f7d0",
+                  "AST_IR_9b75fbf172e14ee131191fa161d27c1819ee3295",
+                  "sum",
+                  "grounded:move_compiler:def_use"
+                ],
+                [
+                  "AST_IR_68cbf3ace0176b2a25bbc68a2fee18055e92f7d0",
+                  "AST_IR_afd876fdb4bc17207aabf1ef7238fee5eabd316b",
+                  "sum",
+                  "grounded:move_compiler:def_use"
+                ]
+              ]
+            },
+            "PATTERN_MATCHES_CPG": {
+              "ok": true,
+              "rows": []
+            },
+            "TAINT_REACHES": {
+              "ok": true,
+              "rows": [
+                [
+                  "CPG_IR_PKG164VM2::math::digital",
+                  "CPG_IR_option::destroy_some",
+                  "grounded:ir:param_to_sink"
+                ]
+              ]
+            },
+            "UPGRADED_FROM": {
+              "ok": true,
+              "rows": [
+                [
+                  "PKG-deepbook@F4948AC65D21",
+                  "PKG-deepbook@BBE7F8BFEF08",
+                  "BBE7F8BFEF088532C5358623C6F5B3153EE14B3265ABA833B0F3CF9D313264A7",
+                  "F4948AC65D214ECC0561B7E94987B2AF2D7BF78658F6AE5CA5D0E1DA68873872",
+                  "2026-12-30T11:41:33Z"
+                ],
+                [
+                  "PKG-deepbook@3101923B9428",
+                  "PKG-deepbook@3DECFD089EF4",
+                  "3DECFD089EF4CF0E0FE3E02E5C68B9A98D367A222C40A7A8A9AF67FED6D65ED4",
+                  "3101923B9428545A4F52FFAD1C4F959F9BFFF84CD09CE4BCC1CB831286999B5A",
+                  "2026-12-30T11:41:33Z"
+                ],
+                [
+                  "PKG-deepbook_predict@5A48AFBB9CD8",
+                  "PKG-deepbook_predict@0B794F3957DC",
+                  "0B794F3957DC06B898983B61BC051F639491AF937D554D4EBE566A6576BC5EE8",
+                  "5A48AFBB9CD87D71DC82B7300D2584B1F228B60696FD104D9F2F8CAEF610BE5E",
+                  "2026-12-30T11:41:33Z"
+                ]
+              ]
+            }
+          },
+          "preservation_verdict": "AST, CFG, data-dependence and taint facts are readable with non-zero depth edges and endpoint samples; zero counts on other relation types remain measured zeros, not inferred missing."
+        },
+        "cognitive_domain_bridge": {
+          "status": "PARTIAL",
+          "receipt": {
+            "digest": "15359ff556d89c10cd788d757cf26541a772806955c1d74c532cf40398cbe7bd",
+            "facts_rejected": 0,
+            "facts_written": 866,
+            "receipt_id": "COGNITIVE-2e74294fec94772275d3fa32",
+            "receipt_table": "StoreProvenanceNode",
+            "scope": "sync_all_stores",
+            "source_generation": "cognitive-bridge-6ace3d9a474a41637ce4ad49",
+            "source_revision": "6ace3d9a474a41637ce4ad49ae4bcf0dcbe04768512e6a011381f4c79007c102"
+          },
+          "receipt_lookup": {
+            "ok": true,
+            "rows": [
+              [
+                "COGNITIVE-2e74294fec94772275d3fa32",
+                "sync_all_stores",
+                "ladybug_cpg_v27.lbug",
+                "COGNITIVE_BRIDGE",
+                "6ace3d9a474a41637ce4ad49ae4bcf0dcbe04768512e6a011381f4c79007c102",
+                0,
+                "15359ff556d89c10cd788d757cf26541a772806955c1d74c532cf40398cbe7bd",
+                "2027-01-01T20:32:25Z",
+                "cognitive-bridge-6ace3d9a474a41637ce4ad49",
+                "local-stores:calibration_pairs+canonical_knowledge+cognee_feedback+domain_patterns+dual_graph_nodes+graphnosis+helix+multi_defect_combos+propertyspec_templates+puma_rules+sophia_episodes+verified_bounties",
+                "sync_all_stores",
+                866,
+                0,
+                "{\"fact_kind\":\"COGNITIVE_BRIDGE\",\"facts_rejected\":0,\"facts_written\":866,\"provenance\":\"local-stores:calibration_pairs+canonical_knowledge+cognee_feedback+domain_patterns+dual_graph_nodes+graphnosis+helix+multi_defect_combos+propertyspec_templates+puma_rules+sophia_episodes+verified_bounties\",\"receipt_id\":\"COGNITIVE-2e74294fec94772275d3fa32\",\"scope\":\"sync_all_stores\",\"source_generation\":\"cognitive-bridge-6ace3d9a474a41637ce4ad49\",\"source_revision\":\"6ace3d9a474a41637ce4ad49ae4bcf0dcbe04768512e6a011381f4c79007c102\"}"
+              ]
+            ]
+          },
+          "source_generation": "cognitive-bridge-6ace3d9a474a41637ce4ad49",
+          "source_revision": "6ace3d9a474a41637ce4ad49ae4bcf0dcbe04768512e6a011381f4c79007c102",
+          "scope": "sync_all_stores",
+          "generation_counts": {
+            "calibration_pairs": 16,
+            "cognee_feedback": 0,
+            "domain_patterns": 111,
+            "dual_graph_nodes": 212,
+            "graphnosis_assertions": 17,
+            "multi_defect_combos": 489,
+            "pattern_matches_cpg": 0,
+            "propertyspec_templates": 20,
+            "sophia_episodes": 1,
+            "verified_bounties": 0
+          },
+          "generation_sum": 866,
+          "receipt_facts_written": 866,
+          "generation_sum_matches_receipt": true,
+          "total_counts": {
+            "calibration_pairs": 16,
+            "cognee_feedback": 21,
+            "domain_patterns": 58461,
+            "dual_graph_nodes": 223,
+            "graphnosis_assertions": 17,
+            "multi_defect_combos": 5279,
+            "pattern_matches_cpg": 0,
+            "propertyspec_templates": 50,
+            "sophia_episodes": 5426,
+            "verified_bounties": 2
+          },
+          "revision_mismatches": {
+            "calibration_pairs": 0,
+            "cognee_feedback": 0,
+            "domain_patterns": 0,
+            "dual_graph_nodes": 0,
+            "graphnosis_assertions": 0,
+            "multi_defect_combos": 0,
+            "propertyspec_templates": 0,
+            "sophia_episodes": 0,
+            "verified_bounties": 0
+          },
+          "reader_effect": {
+            "decision": "REVIEW_DOMAIN_PATTERN",
+            "e3": 0,
+            "evidence_grade": "E1",
+            "full_loop_accepted": false,
+            "reader": "LadybugGraphEngine",
+            "reason": "First deterministic non-stale domain pattern: 0x0000000000000000000000000000000000000000000000000000000000000001",
+            "source_digest": "33f9325b1ead025310881db557baa40be4dde2e6d6b2e2cc1324834f5b193edc",
+            "status": "DECIDED",
+            "target_id": "0x0000000000000000000000000000000000000000000000000000000000000001"
+          },
+          "persisted_knowledge_decisions": {
+            "ok": true,
+            "rows": [
+              [
+                "KD-235B4C613596A7534606B1DA",
+                "REVIEW_DOMAIN_PATTERN",
+                "0x0000000000000000000000000000000000000000000000000000000000000001",
+                "33f9325b1ead025310881db557baa40be4dde2e6d6b2e2cc1324834f5b193edc",
+                "LadybugGraphEngine",
+                "E1"
+              ]
+            ]
+          },
+          "pattern_matches_cpg": 0,
+          "reader_verification": {
+            "status": "VERIFIED",
+            "receipt_verified": true,
+            "effect_verified": true,
+            "mismatches": [],
+            "note": "Expected counts were taken from the current reader for self-consistency; the independent receipt check is generation_sum == facts_written."
+          },
+          "receipt_bound_leontief_ucb_framework_consumption": {
+            "status": "MISSING",
+            "json_reference_counts": {
+              "receipt_id": 0,
+              "source_generation": 0,
+              "cognitive_bridge_prefix": 0,
+              "w11_predicate": 0
+            },
+            "sqlite_matches": [],
+            "direct_code_reader_note": "No derive_knowledge_next_decision/read_cognitive_bridge_state caller was found in deployed scripts/src/rust_controller; only the Ladybug engine reader itself was exercised here."
+          },
+          "direct_non_receipt_bound_effects": {
+            "movy_control": {
+              "checkpoint": 341905794,
+              "cognee_penalty": 0,
+              "kuzu_hints_count": 0,
+              "kuzu_read_outcome": null,
+              "kuzu_source_detail": null,
+              "package_digest": "0xdeadbeef0002",
+              "selected_arm": "Movy_Fuzzer",
+              "source_backend": "ladybug",
+              "target_name": "suilend",
+              "ucb1_score": 1,
+              "updated_at_ms": 1798645779019,
+              "vulnerability_knowledge_context": null
+            },
+            "note": "Current cognitive receipt generation contains zero Cognee rows; older CogneeFeedbackNode totals remain readable."
+          }
+        },
+        "leontief_ucb": {
+          "status": "LIVE",
+          "latest_generation": {
+            "adjoint_rel_l1": 0,
+            "adjoint_rel_linf": 0,
+            "checkpoint_seq": 341905794,
+            "effect_boosted_target_count": 7,
+            "effect_distinct_exploitation_targets": 14,
+            "effect_exploitation_selections": 64,
+            "effect_improved_boosted_targets": 7,
+            "effect_mean_boosted_rank_delta": 3.4285714285714284,
+            "effect_sequences_differ": 1,
+            "exploration_reserve_ratio": 0.15,
+            "gamma": 0.95,
+            "generation_id": "3be188af06844632e5171140a78f13a458d2f13e0c8352aa6b6eba5a8876fbed",
+            "primal_rel_l1": 0,
+            "primal_rel_linf": 0,
+            "receipts_verified": 1,
+            "reward_policy": "zero",
+            "schema_version": 1,
+            "source_edges_sha256": "04e57833c91a915c2d4a2aa66cf014f39e87cfdd29d10dafa08a6660747e599a",
+            "source_priors_sha256": "874f0babb9b9b37f00a812bba7820e4cfbd4ecc277cce73e34548ab74beed367",
+            "status": "SUCCESS",
+            "updated_at": "2027-01-01T22:00:27.921285+00:00",
+            "write_seq": 2501
+          },
+          "reader_receipts": [
+            {
+              "exploration_pulls": 0,
+              "generation_id": "3be188af06844632e5171140a78f13a458d2f13e0c8352aa6b6eba5a8876fbed",
+              "reader_id": "pkg148-live-planner-b",
+              "total_steps": 88,
+              "verified": 1
+            },
+            {
+              "exploration_pulls": 24,
+              "generation_id": "3be188af06844632e5171140a78f13a458d2f13e0c8352aa6b6eba5a8876fbed",
+              "reader_id": "pkg148-live-planner-a",
+              "total_steps": 44,
+              "verified": 1
+            }
+          ],
+          "assignment_sample": [
+            {
+              "channel": "head",
+              "generation_id": "3be188af06844632e5171140a78f13a458d2f13e0c8352aa6b6eba5a8876fbed",
+              "is_exploration": 1,
+              "rank": 12,
+              "step": 12,
+              "target_key": "pyth-network::supra_adapter::verify_and_update"
+            },
+            {
+              "channel": "head",
+              "generation_id": "3be188af06844632e5171140a78f13a458d2f13e0c8352aa6b6eba5a8876fbed",
+              "is_exploration": 1,
+              "rank": 11,
+              "step": 11,
+              "target_key": "bluefin::core::entry"
+            },
+            {
+              "channel": "head",
+              "generation_id": "3be188af06844632e5171140a78f13a458d2f13e0c8352aa6b6eba5a8876fbed",
+              "is_exploration": 1,
+              "rank": 10,
+              "step": 10,
+              "target_key": "suilend::core::entry"
+            },
+            {
+              "channel": "head",
+              "generation_id": "3be188af06844632e5171140a78f13a458d2f13e0c8352aa6b6eba5a8876fbed",
+              "is_exploration": 1,
+              "rank": 9,
+              "step": 9,
+              "target_key": "haedal-lst::core::entry"
+            }
+          ],
+          "assignment_rows_total": 3900,
+          "source_priors_file_sha256": "874f0babb9b9b37f00a812bba7820e4cfbd4ecc277cce73e34548ab74beed367",
+          "source_priors_sha256_matches": true,
+          "feedback_status": {
+            "bus": {
+              "assignment_count": 12,
+              "atomic": true,
+              "bus_path": "/srv/shadow/prod/ipc/shadow_ipc_bus.sqlite3",
+              "consumer": "rust_controller shadow_ipc_bus.sqlite3 leontief_ucb1_* reader",
+              "generation_bound": true,
+              "generation_id": "3be188af06844632e5171140a78f13a458d2f13e0c8352aa6b6eba5a8876fbed",
+              "journal_mode": "wal",
+              "legacy_artifact_removed": false,
+              "receipt_count": 2,
+              "schema_version": 1,
+              "status": "SUCCESS",
+              "updated_at": "2027-01-01T22:02:28.161553+00:00",
+              "write_seq": 2502,
+              "writer": "research.quality_atlas.release_learning"
+            },
+            "bus_path": "/srv/shadow/prod/ipc/shadow_ipc_bus.sqlite3",
+            "contagion": {
+              "adjoint_rel_l1": 0,
+              "edges": 236,
+              "nodes": 212,
+              "primal_rel_l1": 0,
+              "spectral_radius": 0
+            },
+            "generation": {
+              "checkpoint_seq": 341905794,
+              "snapshot_sha256": "3be188af06844632e5171140a78f13a458d2f13e0c8352aa6b6eba5a8876fbed"
+            },
+            "priors_count": 36,
+            "queue": {
+              "entry_count": 24,
+              "exploration_ratio": 0.2727272727272727,
+              "gamma_decay_active": true,
+              "quarantined_count": 12,
+              "total_steps": 88
+            },
+            "receipts": {
+              "count": 2,
+              "reader_ids": [
+                "pkg148-live-planner-a",
+                "pkg148-live-planner-b"
+              ],
+              "verified": true
+            },
+            "status": "SUCCESS"
+          },
+          "cognitive_receipt_or_generation_consumed": false,
+          "verdict": "Leontief/UCB writer->reader->effect is live on its own measured-priors generation, but no consumed reference to the COGNITIVE receipt/generation exists in the inspected IPC JSON or any SQLite TEXT column."
+        },
+        "framework_control": {
+          "status": "PARTIAL",
+          "ipc_movy_control_rows": 0,
+          "controls": [],
+          "journal_evidence": [],
+          "movy_control": {
+            "checkpoint": 341905794,
+            "cognee_penalty": 0,
+            "kuzu_hints_count": 0,
+            "kuzu_read_outcome": null,
+            "kuzu_source_detail": null,
+            "package_digest": "0xdeadbeef0002",
+            "selected_arm": "Movy_Fuzzer",
+            "source_backend": "ladybug",
+            "target_name": "suilend",
+            "ucb1_score": 1,
+            "updated_at_ms": 1798645779019,
+            "vulnerability_knowledge_context": null
+          },
+          "movy_control_ipc": null,
+          "cross_framework_status": {
+            "domain_knowledge": {
+              "advanced_domain_catalog_present": true,
+              "knowledge_store_files": 0
+            },
+            "generated_at": "2027-01-01T22:00:33.590500+00:00",
+            "graph_sources": {
+              "cpg_arrow_path": null,
+              "cpg_source_backend": "missing",
+              "graph_hint_policy": "ladybug_first_legacy_kuzu_alias",
+              "l2_arrow_path": "/srv/shadow/prod/ipc/lbug_l2_w1_w10.arrow",
+              "l2_source_backend": "ladybug",
+              "ladybug_db_path": "/srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug",
+              "ladybug_db_present": true,
+              "source_backend": "ladybug"
+            },
+            "ladybug_status": "DEFERRED:RuntimeError",
+            "leontief_source": "jetson_arrow_live",
+            "source_backend": "ladybug",
+            "status": "OK"
+          }
+        }
+      },
+      "stores": {
+        "cpg_file": {
+          "path": "/srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug",
+          "exists": true,
+          "bytes": 726880256,
+          "mtime_ns": 1798840822386459600,
+          "sha256": "8024b7a080b40140137d997ec1a5bf41204563112011feaddb56aa386b14b6b8",
+          "stable_during_hash": true,
+          "hash_scope": "live file bytes, non-atomic read; not a database checkpoint"
+        },
+        "cpg_wal": {
+          "path": "/srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug.wal",
+          "exists": true,
+          "bytes": 307027,
+          "mtime_ns": 1798840825361006000,
+          "sha256": "7cbe58dbc4c503334f4e693eff00008598f06efcc40929655ef59bf7597bd430",
+          "stable_during_hash": true,
+          "hash_scope": "live file bytes, non-atomic read; not a database checkpoint"
+        },
+        "depth_file": {
+          "path": "/srv/shadow/prod/data/memory/ladybug_cpg_depth_v1.lbug",
+          "exists": false
+        },
+        "depth_wal": {
+          "path": "/srv/shadow/prod/data/memory/ladybug_cpg_depth_v1.lbug.wal",
+          "exists": false
+        },
+        "memory_lbug_arrow": {
+          "path": "/srv/shadow/prod/data/memory/lbug_l2_w1_w10.arrow",
+          "exists": true,
+          "bytes": 45984,
+          "mtime_ns": 1798840707634622700,
+          "sha256": "cb78513a9c03f0b79a95b2b62abe0a109800e56a2f66aa8b8dab5a3891f2670f",
+          "stable_during_hash": true,
+          "hash_scope": "live file bytes, non-atomic read; not a database checkpoint",
+          "readable": true,
+          "kind": "stream",
+          "rows": 164,
+          "columns": [
+            "target",
+            "module",
+            "protocol",
+            "defect_class",
+            "w_predicate",
+            "pattern_id",
+            "category",
+            "title",
+            "relation_hint"
+          ],
+          "w_distribution": {
+            "W10_UPGRADE_STORAGE_MISMATCH": 10,
+            "W1_CAPABILITY_ACCESS": 1,
+            "W1_UNCHECKED_SHARED_OBJECT": 11,
+            "W2_VERSION_GUARD": 10,
+            "W3_ORACLE_BOUNDARY": 10,
+            "W4_LAG_WINDOW_BREAKER": 10,
+            "W5_CAPABILITY_OWNERSHIP": 10,
+            "W6_CAPABILITY_LEAK": 10,
+            "W7_PRECISION_ARITHMETIC": 10,
+            "W8_REENTRANCY_HOT_POTATO": 10,
+            "W8_STATIC_INVARIANT": 62,
+            "W9_STALE_TAINT_FLOW": 10
+          },
+          "w11_labels": [],
+          "schema_metadata": {
+            "source_backend": "ladybug",
+            "input_source_backend": "ladybug",
+            "updated_at": "2027-01-01T21:58:27Z",
+            "static_facts_count": "63",
+            "skry_edges_count": "62"
+          }
+        },
+        "ipc_lbug_arrow": {
+          "path": "/srv/shadow/prod/ipc/lbug_l2_w1_w10.arrow",
+          "exists": true,
+          "bytes": 45984,
+          "mtime_ns": 1798840707633623000,
+          "sha256": "cb78513a9c03f0b79a95b2b62abe0a109800e56a2f66aa8b8dab5a3891f2670f",
+          "stable_during_hash": true,
+          "hash_scope": "live file bytes, non-atomic read; not a database checkpoint",
+          "readable": true,
+          "kind": "stream",
+          "rows": 164,
+          "columns": [
+            "target",
+            "module",
+            "protocol",
+            "defect_class",
+            "w_predicate",
+            "pattern_id",
+            "category",
+            "title",
+            "relation_hint"
+          ],
+          "w_distribution": {
+            "W10_UPGRADE_STORAGE_MISMATCH": 10,
+            "W1_CAPABILITY_ACCESS": 1,
+            "W1_UNCHECKED_SHARED_OBJECT": 11,
+            "W2_VERSION_GUARD": 10,
+            "W3_ORACLE_BOUNDARY": 10,
+            "W4_LAG_WINDOW_BREAKER": 10,
+            "W5_CAPABILITY_OWNERSHIP": 10,
+            "W6_CAPABILITY_LEAK": 10,
+            "W7_PRECISION_ARITHMETIC": 10,
+            "W8_REENTRANCY_HOT_POTATO": 10,
+            "W8_STATIC_INVARIANT": 62,
+            "W9_STALE_TAINT_FLOW": 10
+          },
+          "w11_labels": [],
+          "schema_metadata": {
+            "source_backend": "ladybug",
+            "input_source_backend": "ladybug",
+            "updated_at": "2027-01-01T21:58:27Z",
+            "static_facts_count": "63",
+            "skry_edges_count": "62"
+          }
+        },
+        "memory_leontief_arrow": {
+          "path": "/srv/shadow/prod/data/memory/leontief_atlas_priors.arrow",
+          "exists": true,
+          "bytes": 64690,
+          "mtime_ns": 1798822095972214800,
+          "sha256": "72c4730c20b1c13185c2b096cce8e486040bb3fe9b8fa3104bb6d132c7ea08a4",
+          "stable_during_hash": true,
+          "hash_scope": "live file bytes, non-atomic read; not a database checkpoint",
+          "readable": true,
+          "kind": "file",
+          "rows": 36,
+          "columns": [
+            "doc_package_key",
+            "move_package_digest",
+            "module_fn",
+            "stage_effort_x",
+            "adjoint_y",
+            "bounded_e1_prior",
+            "e1_prior_bonus",
+            "spectral_radius_hat",
+            "kappa_cond",
+            "condition_number",
+            "checkpoint_seq",
+            "truncated",
+            "primal_effort",
+            "adjoint_leverage",
+            "supra_diim_q",
+            "max_plus_gain",
+            "leontief_total_effort",
+            "adjoint_sensitivity",
+            "thf_cycle_score",
+            "e1_prior_raw",
+            "stage_tier",
+            "version_affected",
+            "privilege_score_u64",
+            "contagion_amplification",
+            "imported_at_unix",
+            "describes_code_at_cp",
+            "modeled_effect_lag_ticks",
+            "scenario_only",
+            "target_key",
+            "protocol_slug",
+            "target_id",
+            "mission_id",
+            "recommended_arm",
+            "imported_at",
+            "describes_code_at",
+            "modeled_effect_lag",
+            "hdc_hv64_hex",
+            "snapshot_sha256"
+          ],
+          "schema_metadata": {
+            "generation_id": "gen-341905794-b8c0421f73107474",
+            "snapshot_sha256": "b8c0421f73107474dc01c17ac6e618a57d6ec170b3395694b76fe681412abe06",
+            "checkpoint_seq": "341905794",
+            "imported_at": "2027-01-01T16:48:15.917252+00:00",
+            "function_rows_count": "19"
+          }
+        },
+        "ipc_leontief_arrow": {
+          "path": "/srv/shadow/prod/ipc/leontief_atlas_priors.arrow",
+          "exists": true,
+          "bytes": 70994,
+          "mtime_ns": 1798822050532361200,
+          "sha256": "5878833df7e6c920a1a1063cbdb128975aefcc1d7a8bd92ecfe57d628e424537",
+          "stable_during_hash": true,
+          "hash_scope": "live file bytes, non-atomic read; not a database checkpoint",
+          "readable": true,
+          "kind": "file",
+          "rows": 36,
+          "columns": [
+            "doc_package_key",
+            "move_package_digest",
+            "module_fn",
+            "stage_effort_x",
+            "adjoint_y",
+            "bounded_e1_prior",
+            "e1_prior_bonus",
+            "spectral_radius_hat",
+            "kappa_cond",
+            "condition_number",
+            "checkpoint_seq",
+            "truncated",
+            "primal_effort",
+            "adjoint_leverage",
+            "supra_diim_q",
+            "max_plus_gain",
+            "leontief_total_effort",
+            "adjoint_sensitivity",
+            "thf_cycle_score",
+            "e1_prior_raw",
+            "stage_tier",
+            "version_affected",
+            "privilege_score_u64",
+            "contagion_amplification",
+            "imported_at_unix",
+            "describes_code_at_cp",
+            "modeled_effect_lag_ticks",
+            "scenario_only",
+            "target_key",
+            "protocol_slug",
+            "target_id",
+            "mission_id",
+            "recommended_arm",
+            "imported_at",
+            "describes_code_at",
+            "modeled_effect_lag",
+            "hdc_hv64_hex",
+            "snapshot_sha256"
+          ],
+          "schema_metadata": {
+            "generation_id": "gen-341905794-3be188af06844632",
+            "snapshot_sha256": "3be188af06844632e5171140a78f13a458d2f13e0c8352aa6b6eba5a8876fbed",
+            "checkpoint_seq": "341905794",
+            "imported_at": "2027-01-01T16:47:30.437937+00:00",
+            "function_rows_count": "19"
+          }
+        },
+        "ipc_bus": {
+          "path": "/srv/shadow/prod/ipc/shadow_ipc_bus.sqlite3",
+          "exists": true,
+          "bytes": 1769472,
+          "mtime_ns": 1798840827934961200,
+          "sha256": "8c9547798968c3b2eadfbe305124a65f23afa5c77fb12690b0fa5c01967cd884",
+          "stable_during_hash": true
+        },
+        "ipc_bus_wal": {
+          "path": "/srv/shadow/prod/ipc/shadow_ipc_bus.sqlite3-wal",
+          "exists": true,
+          "bytes": 4152,
+          "mtime_ns": 1798840833610418700,
+          "sha256": "cfd92f676fc27022176c1e0f71bf26bc0f7c25bd4d339eef33f650114730d8ed",
+          "stable_during_hash": true
+        },
+        "ipc_bus_shm": {
+          "path": "/srv/shadow/prod/ipc/shadow_ipc_bus.sqlite3-shm",
+          "exists": true,
+          "bytes": 32768,
+          "mtime_ns": 1798840833618418000,
+          "sha256": "10416a94c0c982dbe79acd886c1d0bf8fb3ad24e7acfbbbc26a02f3f7f84abc1",
+          "stable_during_hash": true
+        },
+        "decision_artifacts": {
+          "/srv/shadow/prod/ipc/multi_graph_feedback_status.json": {
+            "path": "/srv/shadow/prod/ipc/multi_graph_feedback_status.json",
+            "exists": true,
+            "bytes": 36997,
+            "mtime_ns": 1798840827940517000,
+            "sha256": "5b8ec7291be5e777fd3abfbaa02ac031cde652ce2672e978142109d3197ff923",
+            "stable_during_hash": true
+          },
+          "/srv/shadow/prod/ipc/unified_math_prob_inputs.json": {
+            "path": "/srv/shadow/prod/ipc/unified_math_prob_inputs.json",
+            "exists": true,
+            "bytes": 11216,
+            "mtime_ns": 1798840830214764800,
+            "sha256": "85170527e811ed2b7753b6539ca3c4a6fc6b2fd8986d0190b82d28c615a35f4b",
+            "stable_during_hash": true
+          },
+          "/srv/shadow/prod/ipc/leontief_atlas_priors.json": {
+            "path": "/srv/shadow/prod/ipc/leontief_atlas_priors.json",
+            "exists": true,
+            "bytes": 86375,
+            "mtime_ns": 1798833667484715800,
+            "sha256": "874f0babb9b9b37f00a812bba7820e4cfbd4ecc277cce73e34548ab74beed367",
+            "stable_during_hash": true
+          },
+          "/srv/shadow/prod/ipc/movy_control.json": {
+            "path": "/srv/shadow/prod/ipc/movy_control.json",
+            "exists": true,
+            "bytes": 2465,
+            "mtime_ns": 1798645779019123500,
+            "sha256": "668b459f1f0588f1393ba5df8f4a7627cce37c48df851f8838ccb7dd5407a66c",
+            "stable_during_hash": true
+          },
+          "/srv/shadow/prod/ipc/cross_framework_bridge_status.json": {
+            "path": "/srv/shadow/prod/ipc/cross_framework_bridge_status.json",
+            "exists": true,
+            "bytes": 4398,
+            "mtime_ns": 1798840833622102300,
+            "sha256": "959d00815fd40a0bbb9fe6a402495ef51526eadd55b21cf5b5ea0ef3cdb5ac26",
+            "stable_during_hash": true
+          }
+        }
+      },
+      "ipc_reference_scan": {
+        "json_scans": {
+          "/srv/shadow/prod/ipc/cross_framework_bridge_status.json": {
+            "cognitive_bridge_prefix_count": 0,
+            "receipt_id_count": 0,
+            "source_generation_count": 0,
+            "w11_predicate_count": 0
+          },
+          "/srv/shadow/prod/ipc/leontief_atlas_priors.json": {
+            "cognitive_bridge_prefix_count": 0,
+            "receipt_id_count": 0,
+            "source_generation_count": 0,
+            "w11_predicate_count": 0
+          },
+          "/srv/shadow/prod/ipc/movy_control.json": {
+            "cognitive_bridge_prefix_count": 0,
+            "receipt_id_count": 0,
+            "source_generation_count": 0,
+            "w11_predicate_count": 0
+          },
+          "/srv/shadow/prod/ipc/multi_graph_feedback_status.json": {
+            "cognitive_bridge_prefix_count": 0,
+            "receipt_id_count": 0,
+            "source_generation_count": 0,
+            "w11_predicate_count": 0
+          },
+          "/srv/shadow/prod/ipc/unified_math_prob_inputs.json": {
+            "cognitive_bridge_prefix_count": 0,
+            "receipt_id_count": 0,
+            "source_generation_count": 0,
+            "w11_predicate_count": 0
+          }
+        },
+        "sqlite_matches": []
+      },
+      "next_missing_writer_reader_effect_link": "Grounded W11 writer -> /srv/shadow/prod/data/memory/ladybug_cpg_depth_v1.lbug -> fresh read-only W11PredicateNode reader -> generation-bound IPC/Leontief/UCB/framework assignment. The depth store and W11 rows are absent, so this chain has not started.",
+      "next_missing_cognitive_link": "Persist/export the verified COGNITIVE generation or KnowledgeDecisionNode into a generation-bound IPC control artifact and prove a Leontief/UCB/framework reader receipt and changed decision. Current direct domain/Cognee effects do not consume the COGNITIVE receipt generation.",
+      "auxiliary_probe_notes": {
+        "VerifiedBounty_sample_query": "Binder exception: Cannot find property protocol for n.",
+        "manual_is_stale_note": null
+      }
+    }
+  },
+  "cross_vm_findings": [
+    "Both VMs run the requested deployed commit and Ladybug 0.24.1 read-only readers succeed.",
+    "W11 is MISSING on both: no canonical ladybug_cpg_depth_v1.lbug, no environment override, no W11PredicateNode in the dedicated CPG (schema-isolated by contract), and no W11 label in either W1..W10 Arrow.",
+    "W1..W10 Arrow is readable and consumed independently of W11. VM1 has 9729 total Arrow rows including 279 canonical W1..W10 rows plus W_LBUG_CPG; VM2 has 164 canonical W1..W10 rows.",
+    "Both COGNITIVE receipts are readable, all generation revision mismatches are zero, and generation counts sum exactly to facts_written (VM1 879; VM2 866). The actual engine derives REVIEW_DOMAIN_PATTERN on both VMs.",
+    "No inspected IPC JSON or SQLite TEXT column references either COGNITIVE receipt or source generation. Leontief/UCB generations and planner receipts are live independently; the cognitive-generation to downstream decision link remains missing.",
+    "VM1 persists no KnowledgeDecisionNode but the engine derives the decision; VM2 has one persisted KnowledgeDecisionNode. Neither is a substitute for a downstream IPC consumer receipt."
+  ],
+  "commands": [
+    {
+      "id": "VM1.deployed_commit",
+      "command": "ssh -i C:/Users/User/Downloads/vm2_key.pem -o BatchMode=yes -o ConnectTimeout=15 azureuser@20.7.147.218 'git -C /srv/shadow/prod/repo rev-parse HEAD; echo REV_PARSE_RC=$?; git -C /srv/shadow/prod/repo show -s --format=\"%H%n%cI%n%s\" HEAD; echo SHOW_RC=$?'",
+      "exit_code": 0,
+      "observed": "300fed496c770d0d218df5afe4a0f7a61c757ff7"
+    },
+    {
+      "id": "VM1.depth_resolution",
+      "command": "ssh -i C:/Users/User/Downloads/vm2_key.pem -o BatchMode=yes -o ConnectTimeout=15 azureuser@20.7.147.218 'pid=$(systemctl show shadow-leontief-ucb-loop.service -p MainPID --value); echo MAINPID=$pid; systemctl cat shadow-leontief-ucb-loop.service | grep -e SHADOW_LADYBUG -e ExecStart; echo UNIT_RC=$?; if test -r /proc/$pid/environ; then tr \"\\0\" \"\\n\" < /proc/$pid/environ | grep -e SHADOW_LADYBUG_DEPTH_DB_PATH= -e SHADOW_LADYBUG_CPG_DB_PATH=; echo ENV_RC=$?; fi; find /srv/shadow/prod/data/memory /srv/shadow/prod/ipc -maxdepth 2 -name ladybug_cpg_depth_v1.lbug -print; echo DEPTH_FIND_RC=$?'",
+      "exit_code": 0,
+      "component_exit_codes": {
+        "unit_grep": 0,
+        "environment_override_grep": 1,
+        "depth_find": 0
+      },
+      "note": "ENV_RC=1 means no SHADOW_LADYBUG_* override line was present."
+    },
+    {
+      "id": "VM1.ladybug_arrow_readback",
+      "command": "ssh -i C:/Users/User/Downloads/vm2_key.pem -o BatchMode=yes -o ConnectTimeout=15 azureuser@20.7.147.218 '/srv/shadow/prod/venv/bin/python3 - COGNITIVE-173414bd593968de79c2932e'",
+      "stdin_script_ref": "ladybug_arrow_readback",
+      "exit_code": 0
+    },
+    {
+      "id": "VM1.engine_reader",
+      "command": "ssh -i C:/Users/User/Downloads/vm2_key.pem -o BatchMode=yes -o ConnectTimeout=15 azureuser@20.7.147.218 '/srv/shadow/prod/venv/bin/python3 - COGNITIVE-173414bd593968de79c2932e cognitive-bridge-04d34eda57a4c49e8b9a88fc 04d34eda57a4c49e8b9a88fc4f35c9c756e88d909eaf1039dd78475dd2b99b45'",
+      "stdin_script_ref": "engine_reader",
+      "exit_code": 0
+    },
+    {
+      "id": "VM1.ipc_readback",
+      "command": "ssh -i C:/Users/User/Downloads/vm2_key.pem -o BatchMode=yes -o ConnectTimeout=15 azureuser@20.7.147.218 '/srv/shadow/prod/venv/bin/python3 -'",
+      "stdin_script_ref": "ipc_readback",
+      "exit_code": 0
+    },
+    {
+      "id": "VM1.ipc_reference_scan",
+      "command": "ssh -i C:/Users/User/Downloads/vm2_key.pem -o BatchMode=yes -o ConnectTimeout=15 azureuser@20.7.147.218 '/srv/shadow/prod/venv/bin/python3 - COGNITIVE-173414bd593968de79c2932e cognitive-bridge-04d34eda57a4c49e8b9a88fc'",
+      "stdin_script_ref": "ipc_reference_scan",
+      "exit_code": 0
+    },
+    {
+      "id": "VM2.deployed_commit",
+      "command": "ssh -i C:/Users/User/Downloads/shadowvm2_key.pem -o BatchMode=yes -o ConnectTimeout=15 azureuser@20.84.49.17 'git -C /srv/shadow/prod/repo rev-parse HEAD; echo REV_PARSE_RC=$?; git -C /srv/shadow/prod/repo show -s --format=\"%H%n%cI%n%s\" HEAD; echo SHOW_RC=$?'",
+      "exit_code": 0,
+      "observed": "300fed496c770d0d218df5afe4a0f7a61c757ff7"
+    },
+    {
+      "id": "VM2.depth_resolution",
+      "command": "ssh -i C:/Users/User/Downloads/shadowvm2_key.pem -o BatchMode=yes -o ConnectTimeout=15 azureuser@20.84.49.17 'pid=$(systemctl show shadow-leontief-ucb-loop.service -p MainPID --value); echo MAINPID=$pid; systemctl cat shadow-leontief-ucb-loop.service | grep -e SHADOW_LADYBUG -e ExecStart; echo UNIT_RC=$?; if test -r /proc/$pid/environ; then tr \"\\0\" \"\\n\" < /proc/$pid/environ | grep -e SHADOW_LADYBUG_DEPTH_DB_PATH= -e SHADOW_LADYBUG_CPG_DB_PATH=; echo ENV_RC=$?; fi; find /srv/shadow/prod/data/memory /srv/shadow/prod/ipc -maxdepth 2 -name ladybug_cpg_depth_v1.lbug -print; echo DEPTH_FIND_RC=$?'",
+      "exit_code": 0,
+      "component_exit_codes": {
+        "unit_grep": 0,
+        "environment_override_grep": 1,
+        "depth_find": 0
+      },
+      "note": "ENV_RC=1 means no SHADOW_LADYBUG_* override line was present."
+    },
+    {
+      "id": "VM2.ladybug_arrow_readback",
+      "command": "ssh -i C:/Users/User/Downloads/shadowvm2_key.pem -o BatchMode=yes -o ConnectTimeout=15 azureuser@20.84.49.17 '/srv/shadow/prod/venv/bin/python3 - COGNITIVE-2e74294fec94772275d3fa32'",
+      "stdin_script_ref": "ladybug_arrow_readback",
+      "exit_code": 0
+    },
+    {
+      "id": "VM2.engine_reader",
+      "command": "ssh -i C:/Users/User/Downloads/shadowvm2_key.pem -o BatchMode=yes -o ConnectTimeout=15 azureuser@20.84.49.17 '/srv/shadow/prod/venv/bin/python3 - COGNITIVE-2e74294fec94772275d3fa32 cognitive-bridge-6ace3d9a474a41637ce4ad49 6ace3d9a474a41637ce4ad49ae4bcf0dcbe04768512e6a011381f4c79007c102'",
+      "stdin_script_ref": "engine_reader",
+      "exit_code": 0
+    },
+    {
+      "id": "VM2.ipc_readback",
+      "command": "ssh -i C:/Users/User/Downloads/shadowvm2_key.pem -o BatchMode=yes -o ConnectTimeout=15 azureuser@20.84.49.17 '/srv/shadow/prod/venv/bin/python3 -'",
+      "stdin_script_ref": "ipc_readback",
+      "exit_code": 0
+    },
+    {
+      "id": "VM2.ipc_reference_scan",
+      "command": "ssh -i C:/Users/User/Downloads/shadowvm2_key.pem -o BatchMode=yes -o ConnectTimeout=15 azureuser@20.84.49.17 '/srv/shadow/prod/venv/bin/python3 - COGNITIVE-2e74294fec94772275d3fa32 cognitive-bridge-6ace3d9a474a41637ce4ad49'",
+      "stdin_script_ref": "ipc_reference_scan",
+      "exit_code": 0
+    },
+    {
+      "id": "VM1.reader_journals",
+      "command": "ssh -i C:/Users/User/Downloads/vm2_key.pem -o BatchMode=yes -o ConnectTimeout=15 azureuser@20.7.147.218 'systemctl show shadow-leontief-ucb-loop.service -p ActiveState -p SubState -p MainPID; journalctl -u shadow-leontief-ucb-loop.service -n 250 --no-pager | grep -e cognitive -e domain -e W11 -e ladybug -e Arrow -e Leontief -e UCB | tail -80; echo LOOP_JOURNAL_RC=$?; systemctl show shadow-rust-controller.service -p ActiveState -p SubState -p MainPID; journalctl -u shadow-rust-controller.service -n 400 --no-pager | grep -e ControlChannel -e lbug -e Ladybug -e Arrow | tail -80; echo CONTROLLER_JOURNAL_RC=$?'",
+      "exit_code": 0
+    },
+    {
+      "id": "VM2.reader_journals",
+      "command": "ssh -i C:/Users/User/Downloads/shadowvm2_key.pem -o BatchMode=yes -o ConnectTimeout=15 azureuser@20.84.49.17 'systemctl show shadow-leontief-ucb-loop.service -p ActiveState -p SubState -p MainPID; journalctl -u shadow-leontief-ucb-loop.service -n 250 --no-pager | grep -e cognitive -e domain -e W11 -e ladybug -e Arrow -e Leontief -e UCB | tail -80; echo LOOP_JOURNAL_RC=$?'",
+      "exit_code": 0
+    },
+    {
+      "id": "local.deployed_consumer_code_search",
+      "command": "$c='300fed496c770d0d218df5afe4a0f7a61c757ff7'; git -C C:/Users/User/Desktop/Shadow1-openclaw-wt grep -n -e derive_knowledge_next_decision -e read_cognitive_bridge_state $c -- scripts src rust_controller | Select-Object -First 100; git -C C:/Users/User/Desktop/Shadow1-openclaw-wt grep -n -e DomainPatternNode -e W11PredicateNode -e lbug_l2_w1_w10.arrow $c -- scripts/leontief_ucb_loop.py scripts/ops/shadow_graph_feedback_loop.py src/sui_audit_workflow rust_controller/src | Select-Object -First 140; git -C C:/Users/User/Desktop/Shadow1-openclaw-wt grep -n -e ipc_movy_control -e reader_receipts $c -- scripts/leontief_ucb_loop.py scripts/ops/shadow_graph_feedback_loop.py rust_controller/src | Select-Object -First 140",
+      "exit_code": 0,
+      "findings": {
+        "cognitive_reader_calls_in_scripts_src_rust_controller": 0,
+        "arrow_readers": [
+          "rust_controller/src/kuzu_cache/mod.rs",
+          "rust_controller/src/kuzu_cache/arrow_ipc.rs",
+          "rust_controller/src/mission_filter/mod.rs"
+        ],
+        "control_reader": "rust_controller/src/main.rs:433 read_ipc_movy_control",
+        "w11_mapping_only": [
+          "src/sui_audit_workflow/unified_math_prob_core.py:1618",
+          "rust_controller/src/invariant_synthesizer.rs:3475"
+        ]
+      }
+    }
+  ],
+  "probe_scripts": {
+    "ladybug_arrow_readback": "import json, sys, os, hashlib, datetime\nfrom pathlib import Path\nfrom collections import Counter\n\nMEM = Path(\"/srv/shadow/prod/data/memory\")\nIPC = Path(\"/srv/shadow/prod/ipc\")\nCPG = MEM / \"ladybug_cpg_v27.lbug\"\nDEPTH = MEM / \"ladybug_cpg_depth_v1.lbug\"\nRECEIPT_ID = sys.argv[1]\nout = {\n    \"probe_utc\": datetime.datetime.now(datetime.timezone.utc).isoformat(),\n    \"python\": sys.executable,\n    \"receipt_id\": RECEIPT_ID,\n    \"read_only\": True,\n    \"stores\": {},\n    \"errors\": [],\n}\n\ndef meta(path):\n    p = Path(path)\n    if not p.exists():\n        return {\"path\": str(p), \"exists\": False}\n    st = p.stat()\n    h = hashlib.sha256()\n    with p.open(\"rb\") as f:\n        for chunk in iter(lambda: f.read(8 * 1024 * 1024), b\"\"):\n            h.update(chunk)\n    st2 = p.stat()\n    return {\n        \"path\": str(p), \"exists\": True, \"bytes\": st.st_size,\n        \"mtime_ns\": st.st_mtime_ns, \"sha256\": h.hexdigest(),\n        \"size_after_hash\": st2.st_size, \"mtime_ns_after_hash\": st2.st_mtime_ns,\n        \"stable_during_hash\": (st.st_size, st.st_mtime_ns) == (st2.st_size, st2.st_mtime_ns),\n        \"hash_scope\": \"live file bytes, non-atomic read; not a database checkpoint\",\n    }\n\ndef rows(conn, query, params=None):\n    try:\n        res = conn.execute(query, params or {})\n        data = []\n        while res.has_next():\n            data.append(res.get_next())\n        return {\"ok\": True, \"rows\": data}\n    except Exception as exc:\n        return {\"ok\": False, \"error\": str(exc), \"query\": query}\n\ndef count(conn, label=None, rel=None):\n    if label:\n        q = \"MATCH (n:%s) RETURN count(n)\" % label\n    else:\n        q = \"MATCH ()-[r:%s]->() RETURN count(r)\" % rel\n    ans = rows(conn, q)\n    if not ans[\"ok\"]:\n        return {\"status\": \"QUERY_ERROR\", \"error\": ans[\"error\"]}\n    return {\"status\": \"MEASURED\", \"count\": int(ans[\"rows\"][0][0]) if ans[\"rows\"] else 0}\n\ndef open_ladybug(path):\n    import ladybug\n    db = ladybug.Database(str(path), read_only=True)\n    conn = ladybug.Connection(db)\n    return db, conn\n\nout[\"stores\"][\"cpg_file\"] = meta(CPG)\nout[\"stores\"][\"cpg_wal\"] = meta(CPG.with_name(CPG.name + \".wal\"))\nout[\"stores\"][\"depth_file\"] = meta(DEPTH) if DEPTH.exists() else {\"path\": str(DEPTH), \"exists\": False}\nout[\"stores\"][\"depth_wal\"] = meta(DEPTH.with_name(DEPTH.name + \".wal\")) if DEPTH.with_name(DEPTH.name + \".wal\").exists() else {\"path\": str(DEPTH) + \".wal\", \"exists\": False}\n\nnode_labels = [\n    \"CpgNode\", \"AstNode\", \"CfgBlock\", \"TaintFlow\", \"FunctionNode\", \"ProgramNode\",\n    \"MovyFunctionNode\", \"L2WTargetNode\", \"SophiaEpisode\", \"CogneeFeedbackNode\",\n    \"DualGraphNode\", \"DomainPatternNode\", \"PropertySpecTemplateNode\",\n    \"CalibrationPairNode\", \"MultiDefectComboNode\", \"VerifiedBounty\",\n    \"VerificationNode\", \"KnowledgeDecisionNode\", \"StoreProvenanceNode\",\n    \"DefectClass30\", \"DefectClassNode\", \"ProtocolNode\", \"SharedObjectNode\",\n]\nrel_labels = [\n    \"AST_CHILD\", \"AST_OF_FUNCTION\", \"CFG_OF_FUNCTION\", \"CFG_NEXT\", \"DATA_DEP\",\n    \"TAINT_SOURCE_OF\", \"TAINT_SINKS_INTO\", \"TAINT_REACHES\", \"UPGRADED_FROM\",\n    \"CPG_CALLS\", \"CPG_ACQUIRES\", \"MovyCallsEdge\", \"PATTERN_MATCHES_CPG\",\n    \"CausalChainEdge\", \"WRITES_SHARED\", \"READS_FEED\", \"GUARDS\", \"TAKES_CAP\",\n    \"CHECKS_SENDER\", \"WRAPS_OBJECT\", \"CALLS_CPG\",\n]\ntry:\n    db, conn = open_ladybug(CPG)\n    out[\"cpg_reader\"] = {\"backend\": \"ladybug\", \"version\": getattr(__import__(\"ladybug\"), \"__version__\", \"unknown\"), \"open\": True}\n    out[\"nodes\"] = {label: count(conn, label=label) for label in node_labels}\n    out[\"edges\"] = {label: count(conn, rel=label) for label in rel_labels}\n    w = rows(conn, \"MATCH (t:L2WTargetNode) RETURN t.w_predicate AS w, count(t) AS c ORDER BY w\")\n    out[\"l2_w_distribution\"] = {str(r[0]): int(r[1]) for r in w.get(\"rows\", [])} if w[\"ok\"] else {\"query_error\": w[\"error\"]}\n    out[\"w11_in_dedicated_cpg\"] = rows(conn, \"MATCH (w:W11PredicateNode) RETURN count(w)\")\n    out[\"depth_receipt_table_in_dedicated_cpg\"] = rows(conn, \"MATCH (r:CPGDepthFactNode) RETURN count(r)\")\n    receipt_query = \"\"\"MATCH (r:StoreProvenanceNode) WHERE r.store_key = $rid\nRETURN r.store_key, r.host_id, r.store_id, r.role, r.revision, r.checkpoint,\n       r.digest, r.updated_at, r.source_generation, r.source_path, r.scope,\n       r.facts_written, r.facts_rejected, r.payload_json\"\"\"\n    receipt = rows(conn, receipt_query, {\"rid\": RECEIPT_ID})\n    out[\"cognitive_receipt\"] = receipt\n    if receipt[\"ok\"] and receipt[\"rows\"]:\n        r = receipt[\"rows\"][0]\n        gen, rev, scope = str(r[8]), str(r[4]), str(r[10])\n        out[\"cognitive_binding\"] = {\"source_generation\": gen, \"source_revision\": rev, \"scope\": scope}\n        specs = {\n            \"sophia_episodes\": \"SophiaEpisode\",\n            \"cognee_feedback\": \"CogneeFeedbackNode\",\n            \"dual_graph_nodes\": \"DualGraphNode\",\n            \"domain_patterns\": \"DomainPatternNode\",\n            \"propertyspec_templates\": \"PropertySpecTemplateNode\",\n            \"calibration_pairs\": \"CalibrationPairNode\",\n            \"multi_defect_combos\": \"MultiDefectComboNode\",\n            \"verified_bounties\": \"VerifiedBounty\",\n            \"graphnosis_assertions\": \"VerificationNode\",\n        }\n        gen_counts, rev_mismatch = {}, {}\n        for key, label in specs.items():\n            a = rows(conn, \"MATCH (n:%s) WHERE n.content_digest = $gen RETURN count(n)\" % label, {\"gen\": gen})\n            b = rows(conn, \"MATCH (n:%s) WHERE n.content_digest = $gen AND coalesce(n.source_revision, '') <> $rev RETURN count(n)\" % label, {\"gen\": gen, \"rev\": rev})\n            gen_counts[key] = int(a[\"rows\"][0][0]) if a[\"ok\"] and a[\"rows\"] else {\"query_error\": a.get(\"error\", \"no rows\")}\n            rev_mismatch[key] = int(b[\"rows\"][0][0]) if b[\"ok\"] and b[\"rows\"] else {\"query_error\": b.get(\"error\", \"no rows\")}\n        a = rows(conn, \"MATCH ()-[r:PATTERN_MATCHES_CPG]->() WHERE r.content_digest = $gen RETURN count(r)\", {\"gen\": gen})\n        gen_counts[\"pattern_matches_cpg\"] = int(a[\"rows\"][0][0]) if a[\"ok\"] and a[\"rows\"] else {\"query_error\": a.get(\"error\", \"no rows\")}\n        out[\"cognitive_generation_counts\"] = gen_counts\n        out[\"cognitive_revision_mismatches\"] = rev_mismatch\n    out[\"knowledge_reader_effect\"] = rows(conn, \"MATCH (d:DomainPatternNode) WHERE d.is_stale = false RETURN d.pattern_id, d.content_digest, d.title, d.is_stale ORDER BY d.pattern_id LIMIT 1\")\n    out[\"persisted_knowledge_decisions\"] = rows(conn, \"MATCH (d:KnowledgeDecisionNode) RETURN d.decision_id, d.decision, d.target_id, d.source_digest, d.reader, d.evidence_grade ORDER BY d.decision_id LIMIT 5\")\n    out[\"depth_edge_samples\"] = {\n        \"CFG_NEXT\": rows(conn, \"MATCH (a:CfgBlock)-[r:CFG_NEXT]->(b:CfgBlock) RETURN a.block_id, b.block_id, r.branch_kind, r.guard_expr LIMIT 3\"),\n        \"DATA_DEP\": rows(conn, \"MATCH (a:AstNode)-[r:DATA_DEP]->(b:AstNode) RETURN a.node_id, b.node_id, r.var_name, r.dep_kind LIMIT 3\"),\n        \"TAINT_REACHES\": rows(conn, \"MATCH (a:CpgNode)-[r:TAINT_REACHES]->(b:CpgNode) RETURN a.cpg_id, b.cpg_id, r.sink_kind LIMIT 3\"),\n        \"UPGRADED_FROM\": rows(conn, \"MATCH (a:ProgramNode)-[r:UPGRADED_FROM]->(b:ProgramNode) RETURN a.node_id, b.node_id, r.old_digest, r.new_digest, r.upgraded_at LIMIT 3\"),\n        \"PATTERN_MATCHES_CPG\": rows(conn, \"MATCH (p:DomainPatternNode)-[r:PATTERN_MATCHES_CPG]->(c:CpgNode) RETURN p.pattern_id, c.cpg_id, r.content_digest LIMIT 3\"),\n    }\n    out[\"cognitive_samples\"] = {\n        \"SophiaEpisode\": rows(conn, \"MATCH (n:SophiaEpisode) RETURN n.episode_id, n.invariant_id, n.verdict, n.confidence, n.content_digest, n.source_revision ORDER BY n.episode_id LIMIT 2\"),\n        \"CogneeFeedbackNode\": rows(conn, \"MATCH (n:CogneeFeedbackNode) RETURN n.insight_id, n.strategy_arm, n.ucb1_penalty_delta, n.harness_repair_rule, n.content_digest, n.source_revision ORDER BY n.insight_id LIMIT 3\"),\n        \"DomainPatternNode\": rows(conn, \"MATCH (n:DomainPatternNode) RETURN n.pattern_id, n.title, n.is_stale, n.content_digest, n.source_revision ORDER BY n.pattern_id LIMIT 2\"),\n        \"VerifiedBounty\": rows(conn, \"MATCH (n:VerifiedBounty) RETURN n.bounty_id, n.protocol, n.detector, n.evidence_tier, n.p_score ORDER BY n.bounty_id LIMIT 3\"),\n    }\nexcept Exception as exc:\n    out[\"cpg_reader\"] = {\"open\": False, \"error\": str(exc)}\n    out[\"errors\"].append(\"cpg:\" + str(exc))\n\nif DEPTH.exists():\n    try:\n        db2, conn2 = open_ladybug(DEPTH)\n        out[\"depth_reader\"] = {\"open\": True}\n        out[\"depth_w11_rows\"] = rows(conn2, \"MATCH (w:W11PredicateNode) RETURN w.w11_id, w.predicate_version, w.w_key, w.module, w.function, w.status, w.evidence, w.provenance, w.source_generation, w.source_revision, w.scope, w.imported_at ORDER BY w.w11_id LIMIT 100\")\n        out[\"depth_counts\"] = {label: count(conn2, label=label) for label in [\"CpgNode\", \"AstNode\", \"CfgBlock\", \"TaintFlow\", \"W11PredicateNode\", \"CPGDepthFactNode\"]}\n        out[\"depth_edges\"] = {label: count(conn2, rel=label) for label in [\"AST_CHILD\", \"CFG_NEXT\", \"DATA_DEP\", \"TAINT_SOURCE_OF\", \"TAINT_SINKS_INTO\", \"TAINT_REACHES\", \"UPGRADED_FROM\"]}\n    except Exception as exc:\n        out[\"depth_reader\"] = {\"open\": False, \"error\": str(exc)}\nelse:\n    out[\"depth_reader\"] = {\"open\": False, \"status\": \"MISSING\", \"reason\": \"canonical depth store and no override were found\"}\n    out[\"depth_w11_rows\"] = {\"status\": \"MISSING\", \"rows\": []}\n\ndef arrow(path):\n    result = meta(path)\n    if not path.exists():\n        return result\n    try:\n        import pyarrow as pa\n        import pyarrow.ipc as ipc\n        try:\n            with path.open(\"rb\") as f:\n                reader = ipc.open_stream(f)\n                table = reader.read_all()\n                kind = \"stream\"\n        except Exception:\n            with path.open(\"rb\") as f:\n                reader = ipc.open_file(f)\n                table = reader.read_all()\n                kind = \"file\"\n        result.update({\"readable\": True, \"kind\": kind, \"rows\": table.num_rows, \"columns\": table.column_names})\n        if \"w_predicate\" in table.column_names:\n            vals = [str(x) for x in table.column(\"w_predicate\").to_pylist()]\n            result[\"w_distribution\"] = dict(sorted(Counter(vals).items()))\n            result[\"w11_labels\"] = sorted({x for x in vals if x.upper().startswith(\"W11\")})\n        if table.schema.metadata:\n            result[\"schema_metadata\"] = {k.decode(\"utf-8\", \"replace\"): v.decode(\"utf-8\", \"replace\") for k, v in table.schema.metadata.items()}\n    except Exception as exc:\n        result.update({\"readable\": False, \"error\": str(exc)})\n    return result\n\nfor name, path in {\n    \"memory_lbug_arrow\": MEM / \"lbug_l2_w1_w10.arrow\",\n    \"ipc_lbug_arrow\": IPC / \"lbug_l2_w1_w10.arrow\",\n    \"memory_kuzu_alias_arrow\": MEM / \"kuzu_l2_w1_w10.arrow\",\n    \"ipc_kuzu_alias_arrow\": IPC / \"kuzu_l2_w1_w10.arrow\",\n    \"memory_leontief_arrow\": MEM / \"leontief_atlas_priors.arrow\",\n    \"ipc_leontief_arrow\": IPC / \"leontief_atlas_priors.arrow\",\n}.items():\n    out[\"stores\"][name] = arrow(path)\n\nprint(json.dumps(out, sort_keys=True, default=str))\n",
+    "ipc_readback": "import json, sys, os, re, sqlite3, hashlib, datetime\nfrom pathlib import Path\nMEM=Path(\"/srv/shadow/prod/data/memory\")\nIPC=Path(\"/srv/shadow/prod/ipc\")\nout={\"probe_utc\":datetime.datetime.now(datetime.timezone.utc).isoformat(),\"read_only\":True,\"files\":{},\"json_evidence\":{},\"sqlite\":{},\"jsonl_tail\":{}}\n\ndef meta(p):\n    p=Path(p)\n    if not p.exists(): return {\"path\":str(p),\"exists\":False}\n    st=p.stat(); h=hashlib.sha256()\n    with p.open(\"rb\") as f:\n        for b in iter(lambda:f.read(8*1024*1024),b\"\"): h.update(b)\n    st2=p.stat()\n    return {\"path\":str(p),\"exists\":True,\"bytes\":st.st_size,\"mtime_ns\":st.st_mtime_ns,\"sha256\":h.hexdigest(),\"stable_during_hash\":(st.st_size,st.st_mtime_ns)==(st2.st_size,st2.st_mtime_ns)}\n\ndef clean(x,depth=0):\n    if depth>5: return \"<depth-limit>\"\n    if isinstance(x,dict): return {str(k):clean(v,depth+1) for k,v in list(x.items())[:80]}\n    if isinstance(x,list): return [clean(v,depth+1) for v in x[:8]] + ([\"<%d more>\"%(len(x)-8)] if len(x)>8 else [])\n    if isinstance(x,str): return x if len(x)<=700 else x[:700]+\"<truncated>\"\n    if isinstance(x,bytes): return x.hex()[:256]\n    return x\n\nkey_re=re.compile(r\"cognitive|w11|knowledge|leontief|ucb|reader|effect|source_backend|generation|decision|arrow|bandit|domain|receipt|status|updated_at|recommended_arm|privilege|include_functions|checkpoint|target|reward|penalty\",re.I)\ndef relevant(obj):\n    found=[]\n    def walk(x,path,depth):\n        if len(found)>=220 or depth>8: return\n        if isinstance(x,dict):\n            for k,v in x.items():\n                p=f\"{path}.{k}\" if path else str(k)\n                if key_re.search(str(k)):\n                    if isinstance(v,(dict,list)):\n                        found.append({\"path\":p,\"kind\":type(v).__name__,\"len\":len(v)})\n                        walk(v,p,depth+1)\n                    else: found.append({\"path\":p,\"value\":clean(v)})\n                elif isinstance(v,(dict,list)): walk(v,p,depth+1)\n        elif isinstance(x,list):\n            for i,v in enumerate(x[:30]): walk(v,f\"{path}[{i}]\",depth+1)\n    walk(obj,\"\",0)\n    return found\n\njson_paths=[\n IPC/\"multi_graph_feedback_status.json\", IPC/\"graph_analytics_summary.json\",\n IPC/\"unified_math_prob_inputs.json\", IPC/\"leontief_atlas_priors.json\",\n IPC/\"movy_control.json\", IPC/\"movy_control_ipc.json\", IPC/\"map_elites_archive.json\",\n IPC/\"cross_framework_bridge_status.json\", MEM/\"leontief_atlas_priors.json\",\n MEM/\"map_elites_archive_4d_10d.json\", MEM/\"cognee_feedback.json\",\n]\nfor p in json_paths:\n    if not p.exists(): continue\n    out[\"files\"][str(p)]=meta(p)\n    try:\n        obj=json.loads(p.read_text(encoding=\"utf-8\"))\n        out[\"json_evidence\"][str(p)]={\"top_keys\":list(obj)[:100] if isinstance(obj,dict) else None,\"top_type\":type(obj).__name__,\"top_len\":len(obj) if hasattr(obj,\"__len__\") else None,\"relevant\":relevant(obj)}\n        if p.name==\"cognee_feedback.json\":\n            rows=obj.get(\"insights\",obj) if isinstance(obj,dict) else obj\n            if isinstance(rows,dict): rows=list(rows.values())\n            out[\"json_evidence\"][str(p)][\"sample\"]=clean(rows[:3] if isinstance(rows,list) else rows)\n    except Exception as e:\n        out[\"json_evidence\"][str(p)]={\"error\":str(e)}\n\nfor p in [MEM/\"closed_loop_receipts.jsonl\",MEM/\"ucb1_bi_telemetry.jsonl\"]:\n    if not p.exists(): continue\n    out[\"files\"][str(p)]=meta(p)\n    try:\n        with p.open(\"rb\") as f:\n            f.seek(0,2); size=f.tell(); f.seek(max(0,size-131072)); lines=f.read().decode(\"utf-8\",\"replace\").splitlines()\n        parsed=[]\n        for line in lines[-12:]:\n            try: parsed.append(clean(json.loads(line)))\n            except Exception: parsed.append(line[:1000])\n        out[\"jsonl_tail\"][str(p)]=parsed\n    except Exception as e: out[\"jsonl_tail\"][str(p)]={\"error\":str(e)}\n\nbus=IPC/\"shadow_ipc_bus.sqlite3\"\nout[\"files\"][str(bus)]=meta(bus)\nfor suffix in [\"-wal\",\"-shm\"]:\n    p=Path(str(bus)+suffix)\n    if p.exists(): out[\"files\"][str(p)]=meta(p)\ntry:\n    con=sqlite3.connect(\"file:\"+str(bus)+\"?mode=ro\",uri=True)\n    con.row_factory=sqlite3.Row\n    tables=[r[0] for r in con.execute(\"SELECT name FROM sqlite_master WHERE type='table' ORDER BY name\")]\n    out[\"sqlite\"][\"tables\"]=tables\n    selected=[t for t in tables if re.search(r\"movy|reader|bandit|ucb|leontief|graph|cognitive|knowledge|observation|outbox|reward|decision\",t,re.I)]\n    out[\"sqlite\"][\"selected\"]={}\n    for t in selected:\n        safe=t.replace('\"','\"\"')\n        info={\"columns\":[dict(r) for r in con.execute('PRAGMA table_info(\"'+safe+'\")')]}\n        info[\"rows\"]=con.execute('SELECT count(*) FROM \"'+safe+'\"').fetchone()[0]\n        try:\n            cur=con.execute('SELECT * FROM \"'+safe+'\" ORDER BY rowid DESC LIMIT 4')\n            info[\"latest\"]=[clean(dict(r)) for r in cur.fetchall()]\n        except Exception as e: info[\"latest_error\"]=str(e)\n        out[\"sqlite\"][\"selected\"][t]=info\n    con.close()\nexcept Exception as e: out[\"sqlite\"][\"error\"]=str(e)\nprint(json.dumps(out,sort_keys=True,default=str))\n",
+    "engine_reader": "import sys,json,datetime\nfrom pathlib import Path\nsys.path.insert(0,\"/srv/shadow/prod/repo\")\nfrom edge_memory.ladybug_graph_engine import LadybugGraphEngine\nrid,gen,rev=sys.argv[1],sys.argv[2],sys.argv[3]\nout={\"probe_utc\":datetime.datetime.now(datetime.timezone.utc).isoformat(),\"read_only\":True,\"receipt_id\":rid}\neng=None\ntry:\n    eng=LadybugGraphEngine(\"/srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug\",read_only=True,ensure_schema=False)\n    out[\"kuzu_imported\"]=\"kuzu\" in sys.modules\n    out[\"effect\"]=eng.derive_knowledge_next_decision()\n    state=eng.read_cognitive_bridge_state(source_generation=gen,source_revision=rev,scope=\"sync_all_stores\")\n    out[\"reader_state\"]=state\n    expected={k:v for k,v in state[\"generation_counts\"].items()}\n    out[\"verify_current_generation\"]=eng.verify_cognitive_bridge_readback(expected=expected,source_generation=gen,source_revision=rev,scope=\"sync_all_stores\",require_effect=True)\n    out[\"w11_in_dedicated_cpg\"]=eng.read_w11_predicate_state()\nexcept Exception as e:\n    out[\"error\"]=str(e)\nfinally:\n    if eng is not None:\n        try: eng.close()\n        except Exception: pass\nprint(json.dumps(out,sort_keys=True,default=str))\n",
+    "ipc_reference_scan": "import sys,json,sqlite3,datetime\nfrom pathlib import Path\nrid,gen=sys.argv[1],sys.argv[2]\nIPC=Path(\"/srv/shadow/prod/ipc\")\nout={\"probe_utc\":datetime.datetime.now(datetime.timezone.utc).isoformat(),\"receipt_id\":rid,\"source_generation\":gen,\"json_scans\":{},\"selected_ipc_state\":{},\"sqlite_matches\":[]}\nfiles=[IPC/\"multi_graph_feedback_status.json\",IPC/\"unified_math_prob_inputs.json\",IPC/\"leontief_atlas_priors.json\",IPC/\"movy_control.json\",IPC/\"movy_control_ipc.json\",IPC/\"cross_framework_bridge_status.json\"]\nfor p in files:\n    if not p.exists(): continue\n    text=p.read_text(encoding=\"utf-8\")\n    out[\"json_scans\"][str(p)]={\"receipt_id_count\":text.count(rid),\"source_generation_count\":text.count(gen),\"cognitive_bridge_prefix_count\":text.count(\"cognitive-bridge-\"),\"w11_predicate_count\":text.count(\"W11PredicateNode\")}\n    try:\n        obj=json.loads(text)\n        if p.name==\"multi_graph_feedback_status.json\":\n            out[\"selected_ipc_state\"][p.name]={k:obj.get(k) for k in [\"ts_utc\",\"status\",\"generation_id\",\"graph_sources\",\"source_backend\",\"kuzu_l2_arrow\",\"leontief_ucb1_writer\",\"ladybug_economic_flows\"]}\n        elif p.name==\"cross_framework_bridge_status.json\":\n            out[\"selected_ipc_state\"][p.name]={k:obj.get(k) for k in [\"generated_at\",\"status\",\"domain_knowledge\",\"leontief_source\",\"source_backend\",\"graph_sources\",\"ladybug_status\"]}\n        elif p.name.startswith(\"movy_control\"):\n            out[\"selected_ipc_state\"][p.name]={k:obj.get(k) for k in [\"target_name\",\"checkpoint\",\"package_digest\",\"source_backend\",\"cognee_penalty\",\"ucb1_score\",\"selected_arm\",\"kuzu_hints_count\",\"kuzu_read_outcome\",\"kuzu_source_detail\",\"vulnerability_knowledge_context\",\"updated_at_ms\"]}\n        elif p.name==\"leontief_atlas_priors.json\":\n            out[\"selected_ipc_state\"][p.name]={k:obj.get(k) for k in [\"generation_id\",\"snapshot_sha256\",\"checkpoint_seq\",\"source_arrow_path\",\"source_arrow_sha256\"]}\n        elif p.name==\"unified_math_prob_inputs.json\":\n            out[\"selected_ipc_state\"][p.name]={\"provenance\":obj.get(\"provenance\")}\n    except Exception as e: out[\"json_scans\"][str(p)][\"parse_error\"]=str(e)\nbus=IPC/\"shadow_ipc_bus.sqlite3\"\ncon=sqlite3.connect(\"file:\"+str(bus)+\"?mode=ro\",uri=True)\ntables=[r[0] for r in con.execute(\"SELECT name FROM sqlite_master WHERE type='table' ORDER BY name\")]\nfor t in tables:\n    safe=t.replace('\"','\"\"')\n    cols=[r[1] for r in con.execute('PRAGMA table_info(\"'+safe+'\")') if str(r[2]).upper().find(\"TEXT\")>=0]\n    for c in cols:\n        csafe=c.replace('\"','\"\"')\n        for label,needle in [(\"receipt_id\",rid),(\"source_generation\",gen)]:\n            n=con.execute('SELECT count(*) FROM \"'+safe+'\" WHERE instr(\"'+csafe+'\",?)>0',(needle,)).fetchone()[0]\n            if n: out[\"sqlite_matches\"].append({\"table\":t,\"column\":c,\"needle\":label,\"rows\":n})\ncon.close()\nprint(json.dumps(out,sort_keys=True,default=str))\n"
+  },
+  "store_hash_note": "SHA-256 values are hashes of live file bytes read non-atomically, not transactional checkpoints. stable_during_hash is recorded per file. VM1 CPG WAL changed size during hashing and is explicitly marked unstable.",
+  "preliminary_note": "Two preliminary Windows-to-SSH regex/quoting attempts were discarded and are not used as evidence. All evidence commands above are the corrected read-only commands; no production writes or restarts occurred.",
+  "constraints_honored": {
+    "neo4j_apply": false,
+    "db_graph_writes_or_resets": false,
+    "service_restarts": false,
+    "code_edits": false,
+    "e2_promotion": false,
+    "shared_ssot_modified": false,
+    "other_agents_files_modified": false,
+    "remote_files_written": [],
+    "local_files_written": [
+      "docs/reports/2027-01-01-w11-depth-readback-r1.json"
+    ]
+  },
+  "evidence_separation": {
+    "E1": "Direct production read-only Ladybug, Arrow, SQLite, JSON and journal evidence at the recorded probe timestamps.",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  }
+}

@@ -4,7 +4,7 @@ name: SHADOW Clean Index Gate
 # Executes fast deterministic index, navigation, reverse-pointer, and schema checks.
 # Non-redundant with GitLab (Heavy Graph Parity) and Azure DevOps (Bicep/Foundry Infra).
 # READ-ONLY: Never triggers production rollout or VM synchronization.
-# Associated with SonarQube (SHADOWBASAR_Shadow1) and CodeRabbit (.coderabbit.yaml).
+# Associated with SonarQube (SHADOWBASAR_Shadow12) and CodeRabbit (.coderabbit.yaml).
 
 on:
   push:

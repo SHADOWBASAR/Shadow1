@@ -12,6 +12,7 @@ use clap::{Parser, Subcommand};
 use serde::{Deserialize, Serialize};
 use sha2::Digest;
 use shadow_rust_controller::cloud_sync::{CloudSyncClient, CloudSyncConfig};
+use shadow_rust_controller::framework_adapters::HarvestedPtbJobBinding;
 use shadow_rust_controller::multi_protocol_aggregator::{
     MultiProtocolAggregator, RawFrameworkInputs,
 };
@@ -90,13 +91,8 @@ pub fn controller_movy_fuzz_allowed(role: Option<&str>, hostname: Option<&str>) 
             role.map(str::trim)
                 .map(|r| r.to_ascii_lowercase())
                 .as_deref(),
-            Some(
-                "azure_primary"
-                    | "gcp_primary_multirole"
-                    | "gcp_primary"
-                    | "primary"
-                    | "node1"
-            ) | Some("gcp_secondary_hybrid" | "gcp_secondary" | "secondary")
+            Some("azure_primary" | "gcp_primary_multirole" | "gcp_primary" | "primary" | "node1")
+                | Some("gcp_secondary_hybrid" | "gcp_secondary" | "secondary")
         ),
     }
 }
@@ -606,9 +602,9 @@ pub fn stage_ipc_movy_control_json(
             merged_obj.remove("ring_divergence_artifact");
             if !previous_ring_magic.is_empty() {
                 if let Some(values) = merged_obj.get_mut("magic_numbers") {
-                    let values = values
-                        .as_array_mut()
-                        .ok_or_else(|| "staged control magic_numbers must be an array".to_string())?;
+                    let values = values.as_array_mut().ok_or_else(|| {
+                        "staged control magic_numbers must be an array".to_string()
+                    })?;
                     values.retain(|value| {
                         magic_token(value)
                             .map(|token| !previous_ring_magic.contains(&token))
@@ -633,13 +629,9 @@ pub fn stage_ipc_movy_control_json(
                     input.generation,
                 )
                 .map_err(|error| format!("verify staged ring artifact: {error}"))?;
-                let target_matches = merged
-                    .get("target_module")
-                    .and_then(|v| v.as_str())
+                let target_matches = merged.get("target_module").and_then(|v| v.as_str())
                     == Some(input.target_module.as_str())
-                    && merged
-                        .get("target_function")
-                        .and_then(|v| v.as_str())
+                    && merged.get("target_function").and_then(|v| v.as_str())
                         == Some(input.target_function.as_str());
                 if !target_matches {
                     return Err(
@@ -667,10 +659,7 @@ pub fn stage_ipc_movy_control_json(
                         effect.magic_numbers_added += 1;
                     }
                 }
-                merged_obj.insert(
-                    "ring_divergence_artifact".to_string(),
-                    artifact,
-                );
+                merged_obj.insert("ring_divergence_artifact".to_string(), artifact);
                 effect.status = "applied_source_bound_ring_control".to_string();
                 effect.source_sha256 = Some(analysis.source_sha256.clone());
                 effect.detail = format!(
@@ -3681,21 +3670,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 > = auto_combo_candidates
                     .iter()
                     .flat_map(|combo| {
-                        let stage = |id: &str,
-                                     role: shadow_rust_controller::search_planner::CausalRole| {
-                            shadow_rust_controller::search_planner::BeamStageCandidate {
-                                mission_id: id.trim().to_string(),
-                                role,
-                                protocol: id
-                                    .split("::")
-                                    .next()
-                                    .unwrap_or(id)
-                                    .trim()
-                                    .to_string(),
-                                defect_class: String::new(),
-                                shared_object_field: String::new(),
-                            }
-                        };
+                        let stage =
+                            |id: &str, role: shadow_rust_controller::search_planner::CausalRole| {
+                                shadow_rust_controller::search_planner::BeamStageCandidate {
+                                    mission_id: id.trim().to_string(),
+                                    role,
+                                    protocol: id
+                                        .split("::")
+                                        .next()
+                                        .unwrap_or(id)
+                                        .trim()
+                                        .to_string(),
+                                    defect_class: String::new(),
+                                    shared_object_field: String::new(),
+                                }
+                            };
                         [
                             stage(
                                 &combo.producer_id,
@@ -5609,7 +5598,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             exec_status_enum = ExecutionStatus::Unsupported;
                             formal_verdict = FormalVerdict::NotApplicable;
                             exit_code = 126;
-                            raw_output = format!("[ControllerRoleGuard] primary arm denied: {}", denial);
+                            raw_output =
+                                format!("[ControllerRoleGuard] primary arm denied: {}", denial);
                             return;
                         }
                         match selected_arm {
@@ -6142,6 +6132,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                         let pers1_seed = active_seed.clone();
                                                         let pers1_ipc_dir = effective_ipc_dir.clone();
                                                         let pers1_property = compiled_artifacts.property_id.clone();
+                                                        let pers1_witness = mission_key.clone();
                                                         let pers1_seed_path = std::path::PathBuf::from(&gen_seed.bcs_path);
                                                         let pers1_wit_u64 = wit_u64.clone();
                                                         let pers1_wit_hex = wit_hex.clone();
@@ -6151,6 +6142,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                                 &pers1_seed,
                                                                 &pers1_ipc_dir,
                                                                 &pers1_property,
+                                                                &pers1_witness,
+                                                                "smt",
                                                                 Some(pers1_seed_path.as_path()),
                                                                 &pers1_wit_u64,
                                                                 &pers1_wit_hex,
@@ -6317,8 +6310,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 // fabricated), exactly like an empty worker dir.
                                 let (candidate_ptb_opt, harvested_trace_cnt) = {
                                     let ptb_ctx = resolved_ctx.clone();
+                                    let ptb_binding = HarvestedPtbJobBinding::new(
+                                        active_seed.package_digest.clone(),
+                                        active_seed.target_module.clone(),
+                                        active_seed.target_function.clone(),
+                                        compiled_artifacts.property_id.clone(),
+                                        mission_key.clone(),
+                                    );
                                     tokio::task::spawn_blocking(move || {
-                                        collect_concrete_candidate_ptb_for_target(&ptb_ctx)
+                                        collect_concrete_candidate_ptb_for_target(
+                                            &ptb_ctx,
+                                            &ptb_binding,
+                                        )
                                     })
                                     .await
                                     .unwrap_or((None, 0))
@@ -6481,10 +6484,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                 let pers2_ctx = resolved_ctx.clone();
                                                 let pers2_seed = active_seed.clone();
                                                 let pers2_ipc_dir = effective_ipc_dir.clone();
-                                                let pers2_property = format!(
-                                                    "{}_concolic",
-                                                    compiled_artifacts.property_id
-                                                );
+                                                // R2 (2026-12-31): persist the CANONICAL
+                                                // property id; the concolic artifact name is
+                                                // derived inside the persist fn from the
+                                                // explicit artifact kind (file naming only).
+                                                let pers2_property = compiled_artifacts.property_id.clone();
+                                                let pers2_witness = mission_key.clone();
                                                 let pers2_raw_seed = raw_seed_opt.clone();
                                                 let pers2_wit_u64 = wit_u64.clone();
                                                 tokio::task::spawn_blocking(move || {
@@ -6493,6 +6498,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                     &pers2_seed,
                                                     &pers2_ipc_dir,
                                                     &pers2_property,
+                                                    &pers2_witness,
+                                                    "concolic",
                                                     pers2_raw_seed.as_deref(),
                                                     &pers2_wit_u64,
                                                     &[],
@@ -6830,8 +6837,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         // fabricated), exactly like an empty worker dir.
                         let (candidate_ptb_opt, _harvested_trace_cnt) = {
                             let ptb_ctx = resolved_ctx.clone();
+                            let ptb_binding = HarvestedPtbJobBinding::new(
+                                active_seed.package_digest.clone(),
+                                active_seed.target_module.clone(),
+                                active_seed.target_function.clone(),
+                                compiled_artifacts.property_id.clone(),
+                                mission_key.clone(),
+                            );
                             tokio::task::spawn_blocking(move || {
-                                collect_concrete_candidate_ptb_for_target(&ptb_ctx)
+                                collect_concrete_candidate_ptb_for_target(&ptb_ctx, &ptb_binding)
                             })
                             .await
                             .unwrap_or((None, 0))
@@ -6976,6 +6990,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                             let pers3_seed = active_seed.clone();
                                                             let pers3_ipc_dir = effective_ipc_dir.clone();
                                                             let pers3_property = compiled_artifacts.property_id.clone();
+                                                            let pers3_witness = mission_key.clone();
                                                             let pers3_seed_path = std::path::PathBuf::from(&gen_seed.bcs_path);
                                                             let pers3_wit_u64 = wit_u64.clone();
                                                             let pers3_wit_hex = wit_hex.clone();
@@ -6985,6 +7000,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                                     &pers3_seed,
                                                                     &pers3_ipc_dir,
                                                                     &pers3_property,
+                                                                    &pers3_witness,
+                                                                    "smt",
                                                                     Some(pers3_seed_path.as_path()),
                                                                     &pers3_wit_u64,
                                                                     &pers3_wit_hex,
@@ -8106,6 +8123,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     );
                 }
 
+                // PKG-175 T8 FALSE-PROMOTION-FIX: load the coupled `:9006` patched-control
+                // attestation once for BOTH the queue-drain and Gate-D paths. A resolver digest
+                // is only discovery state and never substitutes for this attestation.
+                let patched_control_attestation: Option<serde_json::Value> = {
+                    let att_path = storage_router
+                        .effective_ipc_dir()
+                        .join("parallax_9006_patch_attestation.json");
+                    tokio::fs::read_to_string(&att_path)
+                        .await
+                        .ok()
+                        .and_then(|raw| serde_json::from_str(&raw).ok())
+                };
+
                 // 8. ValidationGate + StrictGateVerdict Evaluation & StorageRouter Writeback & Post-Gate Markov/MAP-Elites & UCB1 Telemetry
                 if !dry_run {
                     let claim_batch = std::env::var("SHADOW_VALIDATION_CLAIM_BATCH")
@@ -8166,170 +8196,98 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 );
                                 continue;
                             }
-                            if let Some(patched_p) =
-                                storage_router.get_measured_patched_control_profit(&job.job_id)
+                            // Persisted patched profits are historical telemetry only. Always use
+                            // the fresh control below; only its attested verdict may promote the job.
+                            let mut sec_tool = job.secondary_tool.clone();
+                            let mut sec_fam = job.secondary_family.clone();
+                            let mut mask = job.witness_families_mask;
+                            let mut non_vac = job.non_vacuous_verified;
+                            if (sec_tool.is_none()
+                                || sec_fam.as_deref() == Some(&job.primary_family))
+                                && job.primary_family != "smt"
                             {
-                                if patched_p > 0.0 {
-                                    let _ = storage_router.complete_validation_job(
-                                        &shadow_rust_controller::storage_router::IpcValidationJobOutcome {
-                                            job_id: job.job_id.clone(),
-                                            secondary_tool: job.secondary_tool.clone(),
-                                            secondary_family: job.secondary_family.clone(),
-                                            witness_families_mask: job.witness_families_mask,
-                                            non_vacuous_verified: false,
-                                            status: "FALSIFIED".to_string(),
-                                            patched_control_executed: true,
-                                            patched_control: "REPRODUCED_FP".to_string(),
-                                            evidence_tier: "NONE".to_string(),
-                                            net_delta_usd: job.net_delta_usd,
-                                            patched_profit_usd: Some(patched_p),
-                                            bayes_confidence: job.bayes_confidence,
-                                            verifier_signoff: false,
-                                        },
-                                    );
-                                } else {
-                                    let mut sec_tool = job.secondary_tool.clone();
-                                    let mut sec_fam = job.secondary_family.clone();
-                                    let mut mask = job.witness_families_mask;
-                                    let mut non_vac = job.non_vacuous_verified;
-                                    if (sec_tool.is_none()
-                                        || sec_fam.as_deref() == Some(&job.primary_family))
-                                        && job.primary_family != "smt"
-                                    {
-                                        if let Some(smt_solver) = storage_router
-                                            .find_matching_grounded_smt_witness(
-                                                &job.package_digest,
-                                                &job.target_module,
-                                                &job.target_function,
-                                            )
-                                        {
-                                            sec_tool = Some(smt_solver);
-                                            sec_fam = Some("smt".to_string());
-                                            mask |= witness_family_bit("smt");
-                                            non_vac = true;
-                                        }
-                                    }
-                                    let disjoint_ok = sec_tool.is_some()
-                                        && sec_fam
-                                            .as_deref()
-                                            .is_some_and(|sf| sf != job.primary_family)
-                                        && mask.count_ones() >= 2
-                                        && non_vac;
-                                    let eff_bayes = compute_two_witness_bayesian_posterior(
-                                        job.bayes_confidence,
-                                        mask,
-                                        non_vac,
-                                        true,
-                                        true,
-                                    );
-                                    if disjoint_ok && eff_bayes.is_finite() && eff_bayes >= 0.9346 {
-                                        let _ = storage_router.complete_validation_job(
-                                            &shadow_rust_controller::storage_router::IpcValidationJobOutcome {
-                                                job_id: job.job_id.clone(),
-                                                secondary_tool: sec_tool,
-                                                secondary_family: sec_fam,
-                                                witness_families_mask: mask,
-                                                non_vacuous_verified: true,
-                                                status: "VERIFIED_E2".to_string(),
-                                                patched_control_executed: true,
-                                                patched_control: "ZERO_LOSS_PASS".to_string(),
-                                                evidence_tier: "E2".to_string(),
-                                                net_delta_usd: job.net_delta_usd,
-                                                patched_profit_usd: Some(0.0),
-                                                bayes_confidence: eff_bayes,
-                                                verifier_signoff: false,
-                                            },
-                                        );
-                                    } else {
-                                        let _ = storage_router.complete_validation_job(
-                                            &shadow_rust_controller::storage_router::IpcValidationJobOutcome {
-                                                job_id: job.job_id.clone(),
-                                                secondary_tool: sec_tool,
-                                                secondary_family: sec_fam,
-                                                witness_families_mask: mask,
-                                                non_vacuous_verified: non_vac,
-                                                status: "UNPROVEN".to_string(),
-                                                patched_control_executed: true,
-                                                patched_control: "ZERO_LOSS_PASS".to_string(),
-                                                evidence_tier: "NONE".to_string(),
-                                                net_delta_usd: job.net_delta_usd,
-                                                patched_profit_usd: Some(0.0),
-                                                bayes_confidence: eff_bayes,
-                                                verifier_signoff: false,
-                                            },
-                                        );
-                                    }
-                                }
-                            } else {
-                                let mut sec_tool = job.secondary_tool.clone();
-                                let mut sec_fam = job.secondary_family.clone();
-                                let mut mask = job.witness_families_mask;
-                                let mut non_vac = job.non_vacuous_verified;
-                                if (sec_tool.is_none()
-                                    || sec_fam.as_deref() == Some(&job.primary_family))
-                                    && job.primary_family != "smt"
+                                if let Some(smt_solver) = storage_router
+                                    .find_matching_grounded_smt_witness(
+                                        &job.package_digest,
+                                        &job.target_module,
+                                        &job.target_function,
+                                    )
                                 {
-                                    if let Some(smt_solver) = storage_router
-                                        .find_matching_grounded_smt_witness(
-                                            &job.package_digest,
-                                            &job.target_module,
-                                            &job.target_function,
-                                        )
-                                    {
-                                        sec_tool = Some(smt_solver);
-                                        sec_fam = Some("smt".to_string());
-                                        mask |= witness_family_bit("smt");
-                                        non_vac = true;
-                                    }
+                                    sec_tool = Some(smt_solver);
+                                    sec_fam = Some("smt".to_string());
+                                    mask |= witness_family_bit("smt");
+                                    non_vac = true;
                                 }
-                                let disjoint_ok = sec_tool.is_some()
-                                    && sec_fam
-                                        .as_deref()
-                                        .is_some_and(|sf| sf != job.primary_family)
-                                    && mask.count_ones() >= 2
-                                    && non_vac;
-                                let mut completed = false;
-                                if disjoint_ok {
-                                    let proto_key = if !job.target_protocol.trim().is_empty() {
-                                        job.target_protocol.as_str()
-                                    } else {
-                                        job.target_module.as_str()
-                                    };
-                                    // PKG-148: the queue-drain target resolution + concrete
-                                    // PTB harvest are blocking filesystem walks; relocate them
-                                    // to the blocking pool (results unchanged; a failed
-                                    // harvest task yields no candidate - nothing is
-                                    // fabricated).
-                                    let job_ctx = {
-                                        let drain_proto_key = proto_key.to_string();
+                            }
+                            let mut disjoint_ok = sec_tool.is_some()
+                                && sec_fam
+                                    .as_deref()
+                                    .is_some_and(|sf| sf != job.primary_family)
+                                && mask.count_ones() >= 2
+                                && non_vac;
+                            // PKG-175 T8 (missing link): the E1->E2 disjoint dispatch
+                            // plans a second witness of a DIFFERENT family
+                            // (`PARALLAX_Fork_Replay`) for an SMT-primary E1 anchor. The
+                            // queue drain previously only synthesised an SMT secondary and
+                            // only for non-SMT primaries, so an SMT-primary job never formed
+                            // the disjoint pair and the coupled :9006 patched negative control
+                            // never executed. Enter the coupled differential block for such
+                            // jobs and execute the planned second witness (the UNPATCHED fork
+                            // replay of the harvested concrete candidate PTB) before :9006.
+                            let smt_primary_planned_secondary =
+                                !disjoint_ok && sec_tool.is_none() && job.primary_family == "smt";
+                            let mut completed = false;
+                            if disjoint_ok || smt_primary_planned_secondary {
+                                let proto_key = if !job.target_protocol.trim().is_empty() {
+                                    job.target_protocol.as_str()
+                                } else {
+                                    job.target_module.as_str()
+                                };
+                                // PKG-148: the queue-drain target resolution + concrete
+                                // PTB harvest are blocking filesystem walks; relocate them
+                                // to the blocking pool (results unchanged; a failed
+                                // harvest task yields no candidate - nothing is
+                                // fabricated).
+                                let job_ctx = {
+                                    let drain_proto_key = proto_key.to_string();
+                                    let drain_package = package.clone();
+                                    tokio::task::spawn_blocking(move || {
+                                        VmExecutionBridge::resolve_target_package_and_snapshot(
+                                            &drain_proto_key,
+                                            std::path::Path::new(&drain_package),
+                                        )
+                                    })
+                                    .await
+                                    .expect("PKG-148 queue target resolution blocking task failed")
+                                };
+                                let (mut ctrl_raw, _) = {
+                                    let drain_ptb_ctx = job_ctx.clone();
+                                    // R2 (2026-12-31): bind the harvest to the ORIGINAL
+                                    // witness id (the producing mission key, under which
+                                    // the seed docs are persisted) - never the validation
+                                    // job id, which no persisted doc carries.
+                                    let drain_ptb_binding =
+                                        HarvestedPtbJobBinding::for_original_witness(
+                                            job.package_digest.clone(),
+                                            job.target_module.clone(),
+                                            job.target_function.clone(),
+                                            job.property_id.clone(),
+                                            mission_key.clone(),
+                                        );
+                                    tokio::task::spawn_blocking(move || {
+                                        collect_concrete_candidate_ptb_for_target(
+                                            &drain_ptb_ctx,
+                                            &drain_ptb_binding,
+                                        )
+                                    })
+                                    .await
+                                    .unwrap_or((None, 0))
+                                };
+                                if ctrl_raw.is_none() && proto_key != job.target_module.as_str() {
+                                    let mod_ctx = {
+                                        let drain_module_key = job.target_module.clone();
                                         let drain_package = package.clone();
                                         tokio::task::spawn_blocking(move || {
-                                            VmExecutionBridge::resolve_target_package_and_snapshot(
-                                                &drain_proto_key,
-                                                std::path::Path::new(&drain_package),
-                                            )
-                                        })
-                                        .await
-                                        .expect(
-                                            "PKG-148 queue target resolution blocking task failed",
-                                        )
-                                    };
-                                    let (mut ctrl_raw, _) = {
-                                        let drain_ptb_ctx = job_ctx.clone();
-                                        tokio::task::spawn_blocking(move || {
-                                            collect_concrete_candidate_ptb_for_target(
-                                                &drain_ptb_ctx,
-                                            )
-                                        })
-                                        .await
-                                        .unwrap_or((None, 0))
-                                    };
-                                    if ctrl_raw.is_none() && proto_key != job.target_module.as_str()
-                                    {
-                                        let mod_ctx = {
-                                            let drain_module_key = job.target_module.clone();
-                                            let drain_package = package.clone();
-                                            tokio::task::spawn_blocking(move || {
                                                 VmExecutionBridge::resolve_target_package_and_snapshot(
                                                     &drain_module_key,
                                                     std::path::Path::new(&drain_package),
@@ -8337,28 +8295,83 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                             })
                                             .await
                                             .expect("PKG-148 queue module target resolution blocking task failed")
-                                        };
-                                        ctrl_raw = {
-                                            let mod_ptb_ctx = mod_ctx.clone();
-                                            tokio::task::spawn_blocking(move || {
-                                                collect_concrete_candidate_ptb_for_target(
-                                                    &mod_ptb_ctx,
-                                                )
-                                                .0
-                                            })
-                                            .await
-                                            .unwrap_or(None)
-                                        };
-                                    }
-                                    let ctrl_bcs: Option<Vec<u8>> = ctrl_raw.as_deref().and_then(|raw| {
+                                    };
+                                    ctrl_raw = {
+                                        let mod_ptb_ctx = mod_ctx.clone();
+                                        // R2 (2026-12-31): original-witness binding (see
+                                        // drain_ptb_binding above) - never the validation
+                                        // job id.
+                                        let mod_ptb_binding =
+                                            HarvestedPtbJobBinding::for_original_witness(
+                                                job.package_digest.clone(),
+                                                job.target_module.clone(),
+                                                job.target_function.clone(),
+                                                job.property_id.clone(),
+                                                mission_key.clone(),
+                                            );
+                                        tokio::task::spawn_blocking(move || {
+                                            collect_concrete_candidate_ptb_for_target(
+                                                &mod_ptb_ctx,
+                                                &mod_ptb_binding,
+                                            )
+                                            .0
+                                        })
+                                        .await
+                                        .unwrap_or(None)
+                                    };
+                                }
+                                let ctrl_bcs: Option<Vec<u8>> = ctrl_raw.as_deref().and_then(|raw| {
                                         if ParallaxForkRunner::is_structural_transaction_data_v1(raw) {
                                             Some(raw.to_vec())
                                         } else {
                                             ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(raw)
                                         }
                                     });
+                                // PKG-175 T8 (missing link): execute the planned disjoint
+                                // second witness (UNPATCHED fork replay of the harvested
+                                // concrete candidate PTB) for an SMT-primary E1 anchor, so the
+                                // two-witness pair forms and the coupled :9006 patched control
+                                // below actually runs.
+                                if smt_primary_planned_secondary && !disjoint_ok {
                                     if let Some(raw_bcs) = ctrl_bcs.as_deref() {
-                                        let ctrl_verdict =
+                                        let unpatched_verdict =
+                                                shadow_rust_controller::framework_adapters::FullForkPtbVerifier::verify_candidate_in_full_fork_with_bcs(
+                                                    &format!("{}_smt_parallax_secondary", job.job_id),
+                                                    &job.property_id,
+                                                    &job.target_module,
+                                                    2,
+                                                    0.0,
+                                                    &resolved_ctx.parallax_rpc,
+                                                    Some(raw_bcs),
+                                                )
+                                                .await;
+                                        // R2 (2026-12-31): the unpatched secondary
+                                        // replay is only a disjoint second witness when it
+                                        // is checkpoint-bound to the queue job's pinned
+                                        // checkpoint (extracted, wired queue-verification
+                                        // predicate; no new crate).
+                                        if shadow_rust_controller::framework_adapters::FullForkPtbVerifier::unpatched_secondary_witness_bound_to_job_checkpoint(
+                                            &unpatched_verdict,
+                                            job.checkpoint,
+                                        ) {
+                                                sec_tool = Some("PARALLAX_Fork_Replay".to_string());
+                                                sec_fam = Some("parallax".to_string());
+                                                mask |= witness_family_bit("parallax");
+                                                non_vac = true;
+                                                disjoint_ok = true;
+                                            } else {
+                                                eprintln!(
+                                                    "[SecondaryWitnessBinding] job={} blocked (grpc_status={} verified_at_checkpoint={} job_checkpoint={})",
+                                                    job.job_id,
+                                                    unpatched_verdict.grpc_status,
+                                                    unpatched_verdict.verified_at_checkpoint,
+                                                    job.checkpoint
+                                                );
+                                            }
+                                    }
+                                }
+                                if let Some(raw_bcs) = ctrl_bcs.as_deref() {
+                                    let ctrl_verdict =
                                             shadow_rust_controller::framework_adapters::FullForkPtbVerifier::verify_candidate_in_full_fork_with_bcs(
                                                 &format!("{}_queue_ctrl_patched", job.job_id),
                                                 &job.property_id,
@@ -8369,16 +8382,42 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                 Some(raw_bcs),
                                             )
                                             .await;
-                                        let eff_bayes_ctrl = compute_two_witness_bayesian_posterior(
-                                            job.bayes_confidence,
-                                            mask,
-                                            true,
-                                            true,
-                                            true,
-                                        );
-                                        if ctrl_verdict.verified_at_checkpoint > 0 {
-                                            if ctrl_verdict.net_balance_delta_usd > 0.0 {
-                                                let _ = storage_router.complete_validation_job(
+                                    let eff_bayes_ctrl = compute_two_witness_bayesian_posterior(
+                                        job.bayes_confidence,
+                                        mask,
+                                        true,
+                                        true,
+                                        true,
+                                    );
+                                    // PKG-175 T8 FALSE-PROMOTION-FIX: a `:9006` control may
+                                    // only count as a positive effect when it REALLY
+                                    // confirmed with concrete effects AND the patched fork
+                                    // is a PROVEN, target-bound, checkpoint-matched,
+                                    // compiled-patch-bound E2 control.
+                                    let ctrl_concrete = shadow_rust_controller::framework_adapters::FullForkPtbVerifier::fork_status_is_concrete_effect(
+                                        &ctrl_verdict.grpc_status,
+                                    );
+                                    let (ctrl_profit, pc_gate_reason) =
+                                            shadow_rust_controller::framework_adapters::FullForkPtbVerifier::evaluate_patched_control_measurement(
+                                                patched_control_attestation.as_ref(),
+                                                &job.package_digest,
+                                                job.checkpoint,
+                                                &ctrl_verdict,
+                                            );
+                                    let pc_gate_ok = ctrl_profit.is_some();
+                                    if !(ctrl_concrete && pc_gate_ok) {
+                                        eprintln!(
+                                                "[PatchedControlGate] job={} blocked (concrete={} gate_ok={} reason={} grpc_status={})",
+                                                job.job_id,
+                                                ctrl_concrete,
+                                                pc_gate_ok,
+                                                pc_gate_reason,
+                                                ctrl_verdict.grpc_status
+                                            );
+                                    }
+                                    if let Some(ctrl_profit) = ctrl_profit {
+                                        if ctrl_profit > 0.0 {
+                                            let _ = storage_router.complete_validation_job(
                                                     &shadow_rust_controller::storage_router::IpcValidationJobOutcome {
                                                         job_id: job.job_id.clone(),
                                                         secondary_tool: sec_tool.clone(),
@@ -8390,19 +8429,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                         patched_control: "REPRODUCED_FP".to_string(),
                                                         evidence_tier: "NONE".to_string(),
                                                         net_delta_usd: job.net_delta_usd,
-                                                        patched_profit_usd: Some(ctrl_verdict.net_balance_delta_usd),
+                                                        patched_profit_usd: Some(ctrl_profit),
                                                         bayes_confidence: job.bayes_confidence,
                                                         verifier_signoff: false,
                                                     },
                                                 );
-                                                completed = true;
-                                            } else if ctrl_verdict.net_balance_delta_usd <= 0.0
-                                                && ctrl_verdict.net_balance_delta_usd.is_finite()
-                                                && eff_bayes_ctrl.is_finite()
-                                                && eff_bayes_ctrl >= 0.9346
-                                                && mask.count_ones() >= 2
-                                            {
-                                                let _ = storage_router.complete_validation_job(
+                                            completed = true;
+                                        } else if ctrl_profit <= 0.0
+                                            && eff_bayes_ctrl.is_finite()
+                                            && eff_bayes_ctrl >= 0.9346
+                                            && mask.count_ones() >= 2
+                                        {
+                                            let _ = storage_router.complete_validation_job(
                                                     &shadow_rust_controller::storage_router::IpcValidationJobOutcome {
                                                         job_id: job.job_id.clone(),
                                                         secondary_tool: sec_tool.clone(),
@@ -8419,40 +8457,39 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                         verifier_signoff: false,
                                                     },
                                                 );
-                                                completed = true;
-                                            }
+                                            completed = true;
                                         }
                                     }
                                 }
-                                if !completed {
-                                    let pkg_dir = std::path::Path::new(&package);
-                                    let v1_cand = pkg_dir.join("v1.move");
-                                    let v2_cand = pkg_dir.join("v2.move");
-                                    // PKG-148: the version-skew source probes moved from
-                                    // blocking `is_file` to the async metadata probe
-                                    // (tokio::fs), keeping exact `is_file` semantics.
-                                    let v1_present =
-                                        VmExecutionBridge::path_is_file_async(&v1_cand).await;
-                                    let v2_present =
-                                        VmExecutionBridge::path_is_file_async(&v2_cand).await;
-                                    if v1_present && v2_present {
-                                        if let Ok(skew_rep) = shadow_rust_controller::ipc_validation_queue::run_w2_version_skew_upgrade_diff_hook(
+                            }
+                            if !completed {
+                                let pkg_dir = std::path::Path::new(&package);
+                                let v1_cand = pkg_dir.join("v1.move");
+                                let v2_cand = pkg_dir.join("v2.move");
+                                // PKG-148: the version-skew source probes moved from
+                                // blocking `is_file` to the async metadata probe
+                                // (tokio::fs), keeping exact `is_file` semantics.
+                                let v1_present =
+                                    VmExecutionBridge::path_is_file_async(&v1_cand).await;
+                                let v2_present =
+                                    VmExecutionBridge::path_is_file_async(&v2_cand).await;
+                                if v1_present && v2_present {
+                                    if let Ok(skew_rep) = shadow_rust_controller::ipc_validation_queue::run_w2_version_skew_upgrade_diff_hook(
                                             &job.target_protocol,
                                             &v1_cand,
                                             &v2_cand,
                                         ) {
                                             println!("  [IpcValidationQueue W2_VERSION_SKEW] {}", skew_rep.summary);
                                         }
-                                    }
-                                    // PKG-148: the queue-drain manifest probe moved from
-                                    // blocking `is_file` to the async metadata probe.
-                                    let drain_pkg_has_manifest =
-                                        VmExecutionBridge::path_is_file_async(
-                                            &pkg_dir.join("Move.toml"),
-                                        )
-                                        .await;
-                                    if !disjoint_ok && drain_pkg_has_manifest {
-                                        if let Ok(prover_out) = shadow_rust_controller::ipc_validation_queue::synthesize_and_run_sui_prover_msl_spec(
+                                }
+                                // PKG-148: the queue-drain manifest probe moved from
+                                // blocking `is_file` to the async metadata probe.
+                                let drain_pkg_has_manifest = VmExecutionBridge::path_is_file_async(
+                                    &pkg_dir.join("Move.toml"),
+                                )
+                                .await;
+                                if !disjoint_ok && drain_pkg_has_manifest {
+                                    if let Ok(prover_out) = shadow_rust_controller::ipc_validation_queue::synthesize_and_run_sui_prover_msl_spec(
                                             pkg_dir,
                                             &job.target_module,
                                             &job.target_function,
@@ -8468,10 +8505,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                 non_vac = true;
                                             }
                                         }
-                                    }
-                                    // Keep untested E1 jobs PENDING for shadow-ptb-verifier / secondary SMT dispatch
-                                    // instead of prematurely stamping UNPROVEN + NOT_RUN.
-                                    let _ = storage_router.complete_validation_job(
+                                }
+                                // Keep untested E1 jobs PENDING for shadow-ptb-verifier / secondary SMT dispatch
+                                // instead of prematurely stamping UNPROVEN + NOT_RUN.
+                                let _ = storage_router.complete_validation_job(
                                         &shadow_rust_controller::storage_router::IpcValidationJobOutcome {
                                             job_id: job.job_id.clone(),
                                             secondary_tool: sec_tool,
@@ -8488,7 +8525,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                             verifier_signoff: false,
                                         },
                                     );
-                                }
                             }
                         }
                     }
@@ -8509,22 +8545,42 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 })
                 .await
                 .unwrap_or_default();
-                // PKG-148: the Gate-D concrete-PTB harvest scans worker traces/dirs
-                // (blocking read_dir/read); relocate it to the blocking pool. A failed
-                // probe task yields no candidate (nothing is fabricated).
-                let (collected_gate_ptb_raw, _gate_ptb_cnt) = {
-                    let gate_ptb_ctx = resolved_ctx.clone();
-                    tokio::task::spawn_blocking(move || {
-                        collect_concrete_candidate_ptb_for_target(&gate_ptb_ctx)
-                    })
-                    .await
-                    .unwrap_or((None, 0))
-                };
-                let (gate_candidate_bcs, bcs_reject_reason) =
-                    ParallaxForkRunner::classify_candidate_bcs_or_reason(
-                        collected_gate_ptb_raw.as_deref(),
-                    );
                 for mut vf in verified_findings {
+                    // Gate-D harvest is finding-local: property_id and package_digest come
+                    // from the finding itself. R2 (2026-12-31): the witness id is the
+                    // ORIGINAL witness id (the producing mission key - verified_findings in
+                    // this cycle are exactly the current mission's candidate, and its seed
+                    // docs are persisted under that key), never the validation job id; and
+                    // the module name is resolved from the finding's qualified
+                    // 'protocol::module::function' id to the bare module the persisted
+                    // docs carry.
+                    let (collected_gate_ptb_raw, _gate_ptb_cnt) = {
+                        let gate_ptb_ctx = resolved_ctx.clone();
+                        let gate_module = shadow_rust_controller::framework_adapters::FullForkPtbVerifier::bare_module_from_qualified_module_id(&vf.target_module).to_string();
+                        let gate_ptb_binding =
+                            HarvestedPtbJobBinding::for_original_witness(
+                                vf.package_digest.clone(),
+                                gate_module,
+                                active_seed.target_function.clone(),
+                                vf.property_id.clone(),
+                                mission_key.clone(),
+                            );
+                        tokio::task::spawn_blocking(move || {
+                            collect_concrete_candidate_ptb_for_target(
+                                &gate_ptb_ctx,
+                                &gate_ptb_binding,
+                            )
+                        })
+                        .await
+                        .unwrap_or((None, 0))
+                    };
+                    let (gate_candidate_bcs, bcs_reject_reason) =
+                        ParallaxForkRunner::classify_candidate_bcs_or_reason(
+                            collected_gate_ptb_raw.as_deref(),
+                        );
+                    // Patched-control evidence is finding-local. Never carry a previous
+                    // finding's ZERO_LOSS_PASS/REPRODUCED_FP into a blocked or unrun control.
+                    cycle_patched_control = "NOT_RUN".to_string();
                     // F-42 / F-43: Pass genuine unsigned BCS TransactionData::V1 bytes (never hardcoded None)
                     // and enforce FullForkPtbVerifier's live verdict directly on StrictGateVerdict!
                     let full_fork_verdict =
@@ -8562,11 +8618,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         witness_digests
                             .push(("PARALLAX-Replay".to_string(), vf.package_digest.clone()));
                     }
-                    let mut measured_patched_profit = if !dry_run {
-                        storage_router.get_measured_patched_control_profit(&vf.job_id)
-                    } else {
-                        None
-                    };
+                    // Historical store values are telemetry, never evidence. Only the fresh,
+                    // attested :9006 measurement below may populate this Option.
+                    let mut measured_patched_profit = None;
                     let patched_ctrl_digest = if !dry_run {
                         shadow_rust_controller::mission_filter::resolve_distinct_patched_control_digest(
                             &resolved_ctx.target_name,
@@ -8576,14 +8630,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     } else {
                         None
                     };
-                    if !dry_run
-                        && measured_patched_profit.is_none()
-                        && patched_ctrl_digest.is_none()
-                    {
+                    if !dry_run && patched_ctrl_digest.is_none() {
                         cycle_patched_control = "UNPATCHED_CONTROL_STATE_SKIPPED".to_string();
                     }
                     if !dry_run
-                        && measured_patched_profit.is_none()
                         && patched_ctrl_digest.is_some()
                         && witness_digests.len() >= 2
                         && gate_candidate_bcs.is_some()
@@ -8599,15 +8649,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 gate_candidate_bcs.as_deref(),
                             )
                             .await;
-                        if patched_ctrl_verdict.verified_at_checkpoint > 0
-                            && patched_ctrl_verdict.net_balance_delta_usd.is_finite()
-                        {
-                            if patched_ctrl_verdict.net_balance_delta_usd > 0.0 {
-                                measured_patched_profit =
-                                    Some(patched_ctrl_verdict.net_balance_delta_usd);
-                            } else if patched_ctrl_verdict.net_balance_delta_usd <= 0.0 {
-                                measured_patched_profit = Some(0.0);
-                            }
+                        let (patched_profit, pc_gate_reason) =
+                            shadow_rust_controller::framework_adapters::FullForkPtbVerifier::evaluate_patched_control_measurement(
+                                patched_control_attestation.as_ref(),
+                                &vf.package_digest,
+                                full_fork_verdict.verified_at_checkpoint,
+                                &patched_ctrl_verdict,
+                            );
+                        if let Some(profit) = patched_profit {
+                            measured_patched_profit = Some(profit);
+                        } else {
+                            eprintln!(
+                                "[PatchedControlGate] Gate-D job={} blocked (reason={} grpc_status={} verified_at_checkpoint={})",
+                                vf.job_id,
+                                pc_gate_reason,
+                                patched_ctrl_verdict.grpc_status,
+                                patched_ctrl_verdict.verified_at_checkpoint
+                            );
                         }
                     }
                     let verifier_signed_off = if !dry_run {
@@ -8628,8 +8686,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let patched_reproduced_fp = measured_patched_profit.is_some_and(|p| p > 0.0);
                     if patched_reproduced_fp {
                         cycle_patched_control = "REPRODUCED_FP".to_string();
-                    } else if (measured_patched_profit.is_some_and(|p| p.is_finite() && p <= 0.0)
-                        || (full_fork_verdict.technical_verified && patched_ctrl_digest.is_some()))
+                    } else if measured_patched_profit.is_some_and(|p| p.is_finite() && p <= 0.0)
                         && cycle_patched_control != "REPRODUCED_FP"
                     {
                         cycle_patched_control = "ZERO_LOSS_PASS".to_string();
@@ -8638,7 +8695,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         measured_patched_profit,
                         full_fork_verdict.technical_verified,
                         &cycle_patched_control,
-                        patched_ctrl_digest.is_some(),
+                        // Resolver state is not an attestation. Without a real measurement the
+                        // technical-witness fallback must not synthesize an effective zero profit.
+                        false,
                         patched_reproduced_fp,
                     );
                     let real_gate = aggregate_framework_validation(
@@ -8765,10 +8824,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         helix_routing.max_similarity,
                         helix_routing.cluster_dedup_score
                     );
-                    merge_helix_storage_routing(
-                        &mut cycle_helix_storage_routing,
-                        helix_routing,
-                    );
+                    merge_helix_storage_routing(&mut cycle_helix_storage_routing, helix_routing);
                     let phi_input =
                         shadow_rust_controller::validation_gate::FullGateEvaluationInput {
                             source_path: &source_hint,
@@ -9592,9 +9648,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     },
                     scalar_score: final_reward,
                 };
-                let helix_map_elites_insert = cycle_helix_storage_routing
-                    .as_ref()
-                    .map_or(true, HelixStorageRoutingDecision::permits_map_elites_archive);
+                let helix_map_elites_insert = cycle_helix_storage_routing.as_ref().map_or(
+                    true,
+                    HelixStorageRoutingDecision::permits_map_elites_archive,
+                );
                 if helix_map_elites_insert {
                     let _ = map_elites_archive.insert_4d_mission(
                         mission_dims,
@@ -10470,7 +10527,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             recorded_at_ms: Utc::now().timestamp_millis(),
                         },
                     );
-                    if let Err(e) = storage_router.record_closed_loop_receipt(&closed_loop_receipt) {
+                    if let Err(e) = storage_router.record_closed_loop_receipt(&closed_loop_receipt)
+                    {
                         eprintln!(
                             "[ClosedLoopReceipt] Warning persisting receipt '{}': {}",
                             closed_loop_receipt.run_id, e
@@ -11052,10 +11110,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     generation: u32::try_from(bandit.total_steps).unwrap_or(0),
                     package_digest: summary.package_digest.clone(),
                     real_execution: !dry_run
-                        && !matches!(
-                            summary.arm_execution_status,
-                            ExecutionStatus::Unsupported
-                        ),
+                        && !matches!(summary.arm_execution_status, ExecutionStatus::Unsupported),
                     exit_code: None,
                 };
                 let telem_path = if storage_args.isolated || storage_args.telemetry_dir.is_some() {
@@ -13324,12 +13379,23 @@ fn persist_sat_witness_and_replay_seed_in_dirs(
     worker_out: &std::path::Path,
     effective_ipc_dir: &std::path::Path,
     property_id: &str,
+    witness_id: &str,
+    artifact_kind: &str,
     raw_seed_path: Option<&std::path::Path>,
     witness_u64: &[u64],
     witness_hex: &[String],
     storage_isolated: bool,
 ) -> Vec<std::path::PathBuf> {
+    // R2 (2026-12-31): separate the CANONICAL property id (persisted in every doc
+    // field and the only id queue/Gate-D bindings match) from the CONCOLIC ARTIFACT
+    // name (file naming only). The artifact kind is an explicit parameter; the
+    // provenance is never sniffed from a property-id suffix.
     let prop_tag = sanitize_seed_tag(property_id);
+    let artifact_tag = if artifact_kind.eq_ignore_ascii_case("concolic") {
+        format!("{prop_tag}_concolic")
+    } else {
+        prop_tag.clone()
+    };
     let target_pkg_for_seed = VmExecutionBridge::read_move_toml_package_name(&ctx.package_path)
         .unwrap_or_else(|| seed.package_digest.clone());
     let json_seed_path_opt = raw_seed_path.and_then(|p| {
@@ -13379,10 +13445,10 @@ fn persist_sat_witness_and_replay_seed_in_dirs(
                 seed.target_module.clone(),
                 serde_json::Value::Object(fn_map),
             );
-            let pkg_key = if target_pkg_for_seed.trim().is_empty() {
-                seed.target_protocol.clone()
-            } else {
+            let pkg_key = if seed.package_digest.trim().is_empty() {
                 target_pkg_for_seed.clone()
+            } else {
+                seed.package_digest.clone()
             };
             serde_json::to_string_pretty(&serde_json::json!({
                 "sequence": {
@@ -13412,7 +13478,30 @@ fn persist_sat_witness_and_replay_seed_in_dirs(
             .unwrap_or_default()
         });
 
-    let file_name = format!("sat_{}.movy_input.json", prop_tag);
+    let mut valid_movy_input_doc =
+        serde_json::from_str::<serde_json::Value>(&valid_movy_input_json)
+            .unwrap_or(serde_json::Value::Null);
+    if let Some(doc) = valid_movy_input_doc.as_object_mut() {
+        doc.insert(
+            "package_digest".to_string(),
+            serde_json::json!(seed.package_digest),
+        );
+        doc.insert(
+            "target_module".to_string(),
+            serde_json::json!(seed.target_module),
+        );
+        doc.insert(
+            "target_function".to_string(),
+            serde_json::json!(seed.target_function),
+        );
+        doc.insert("property_id".to_string(), serde_json::json!(property_id));
+        doc.insert("witness_id".to_string(), serde_json::json!(witness_id));
+        doc.insert("artifact_kind".to_string(), serde_json::json!(artifact_kind));
+    }
+    let valid_movy_input_json =
+        serde_json::to_string_pretty(&valid_movy_input_doc).unwrap_or(valid_movy_input_json);
+
+    let file_name = format!("sat_{}.movy_input.json", artifact_tag);
     let mut pool_targets = vec![
         worker_out.join("seeds").join(&file_name),
         worker_out.join("queue").join(&file_name),
@@ -13439,17 +13528,21 @@ fn persist_sat_witness_and_replay_seed_in_dirs(
         }
     }
 
-    let ipc_seed_path = effective_ipc_dir.join(format!("sat_bcs_seed_{}.json", prop_tag));
+    let ipc_seed_path = effective_ipc_dir.join(format!("sat_bcs_seed_{}.json", artifact_tag));
     let ipc_payload = serde_json::json!({
         "grounded": true,
-        // A TreeTracer inversion is a concrete trace, not a bytecode-grounded SMT proof.
-        "provenance": if property_id.ends_with("_concolic") { "CONCOLIC" } else { "BYTECODE_GROUNDED_SMT2" },
+        // A TreeTracer inversion is a concrete trace, not a bytecode-grounded SMT
+        // proof. R2 (2026-12-31): the provenance comes from the EXPLICIT artifact
+        // kind, never from sniffing a property-id suffix.
+        "provenance": if artifact_kind.eq_ignore_ascii_case("concolic") { "CONCOLIC" } else { "BYTECODE_GROUNDED_SMT2" },
+        "artifact_kind": artifact_kind,
         "target": ctx.target_name,
         "target_protocol": seed.target_protocol,
         "target_module": seed.target_module,
         "target_function": seed.target_function,
         "package_digest": seed.package_digest,
         "property_id": property_id,
+        "witness_id": witness_id,
         "seed_path": raw_seed_path
             .map(|p| p.display().to_string())
             .unwrap_or_default(),
@@ -13475,6 +13568,8 @@ fn persist_sat_witness_and_replay_seed_to_target_pool(
     seed: &shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D,
     effective_ipc_dir: &std::path::Path,
     property_id: &str,
+    witness_id: &str,
+    artifact_kind: &str,
     raw_seed_path: Option<&std::path::Path>,
     witness_u64: &[u64],
     witness_hex: &[String],
@@ -13487,6 +13582,8 @@ fn persist_sat_witness_and_replay_seed_to_target_pool(
         &worker_out,
         effective_ipc_dir,
         property_id,
+        witness_id,
+        artifact_kind,
         raw_seed_path,
         witness_u64,
         witness_hex,
@@ -13528,6 +13625,7 @@ fn collect_concrete_candidate_ptb_from_dirs(
     ctx: &shadow_rust_controller::vm_execution_bridge::ResolvedTargetContext,
     worker_out: &std::path::Path,
     harvested_traces: &[serde_json::Value],
+    expected_binding: &HarvestedPtbJobBinding,
 ) -> (Option<Vec<u8>>, usize) {
     let isolated_env = cfg!(test)
         || std::env::var("SHADOW_ISOLATED").ok().is_some_and(|v| {
@@ -13601,6 +13699,14 @@ fn collect_concrete_candidate_ptb_from_dirs(
     let mut fallback_non_bcs: Option<Vec<u8>> = None;
     for path in candidate_files {
         if let Ok(raw) = std::fs::read_to_string(&path) {
+            if shadow_rust_controller::framework_adapters::validate_harvested_ptb_job_binding(
+                &raw,
+                expected_binding,
+            )
+            .is_err()
+            {
+                continue;
+            }
             if is_rejected_mock_or_benign_stdlib_seed(&raw) {
                 continue;
             }
@@ -13629,6 +13735,14 @@ fn collect_concrete_candidate_ptb_from_dirs(
 
     for trace in harvested_traces.iter().rev() {
         if let Ok(raw) = serde_json::to_string(trace) {
+            if shadow_rust_controller::framework_adapters::validate_harvested_ptb_job_binding(
+                &raw,
+                expected_binding,
+            )
+            .is_err()
+            {
+                continue;
+            }
             if is_rejected_mock_or_benign_stdlib_seed(&raw) {
                 continue;
             }
@@ -13645,11 +13759,12 @@ fn collect_concrete_candidate_ptb_from_dirs(
 
 fn collect_concrete_candidate_ptb_for_target(
     ctx: &shadow_rust_controller::vm_execution_bridge::ResolvedTargetContext,
+    expected_binding: &HarvestedPtbJobBinding,
 ) -> (Option<Vec<u8>>, usize) {
     let harvested_traces =
         VmExecutionBridge::harvest_and_archive_movy_tree_traces(&ctx.target_name);
     let worker_out = VmExecutionBridge::effective_worker_shm_base().join(&ctx.target_name);
-    collect_concrete_candidate_ptb_from_dirs(ctx, &worker_out, &harvested_traces)
+    collect_concrete_candidate_ptb_from_dirs(ctx, &worker_out, &harvested_traces, expected_binding)
 }
 
 async fn run_adaptive_movy_intake_for_target(
@@ -14338,6 +14453,7 @@ mod candidate_input_tests {
         extract_measured_execution_metrics, normalize_witness_tool_and_family, parse_bounties_json,
         select_next_adaptive_mission_idx, verify_causal_witness_match, FormalVerdict,
     };
+    use shadow_rust_controller::framework_adapters::HarvestedPtbJobBinding;
     use shadow_rust_controller::scheduler::ToolArm;
     use shadow_rust_controller::vm_execution_bridge::ResolvedTargetContext;
 
@@ -15199,6 +15315,8 @@ mod candidate_input_tests {
             parallax_rpc: "http://127.0.0.1:9002".to_string(),
             checkpoint: 339_738_000,
         };
+        let ptb_binding =
+            HarvestedPtbJobBinding::new("0x1eab", "pool", "swap", "PROP_CETUS_001", "WITNESS-TEST");
         let (edges_cnt, findings_cnt) = ingest_movy_graph_and_static_findings_in_dirs(
             &ctx,
             &router,
@@ -15225,6 +15343,8 @@ mod candidate_input_tests {
             &worker_out,
             &ipc_dir,
             "PROP_CETUS_001",
+            "WITNESS-TEST",
+            "smt",
             Some(&raw_bcs),
             &[424242],
             &["0xdeadbeef".to_string()],
@@ -15258,8 +15378,12 @@ mod candidate_input_tests {
             &trace_dir,
             &archive_dir,
         );
-        let (noop_cand, _) =
-            collect_concrete_candidate_ptb_from_dirs(&ctx, &noop_worker_out, &harvested_empty);
+        let (noop_cand, _) = collect_concrete_candidate_ptb_from_dirs(
+            &ctx,
+            &noop_worker_out,
+            &harvested_empty,
+            &ptb_binding,
+        );
         assert!(
             noop_cand.is_none(),
             "no-op PTB must not be returned as candidate"
@@ -15269,7 +15393,7 @@ mod candidate_input_tests {
         std::fs::create_dir_all(worker_out.join("crashes")).unwrap();
         std::fs::write(
             worker_out.join("crashes").join("001_concrete.json"),
-            r#"{"sequence":{"inputs":[],"commands":[{"MoveCall":{"package":"0x1eab","module":"pool","function":"swap"}}]}}"#,
+            r#"{"package_digest":"0x1eab","target_module":"pool","target_function":"swap","property_id":"PROP_CETUS_001","witness_id":"WITNESS-TEST","sequence":{"inputs":[],"commands":[{"MoveCall":{"package":"0x1eab","module":"pool","function":"swap"}}]}}"#,
         )
         .unwrap();
         std::fs::write(
@@ -15285,7 +15409,7 @@ mod candidate_input_tests {
         assert_eq!(harvested.len(), 2);
         assert!(archive_dir.join("cetus_clmm_2.tree.json").is_file());
         let (concrete_cand, trace_cnt) =
-            collect_concrete_candidate_ptb_from_dirs(&ctx, &worker_out, &harvested);
+            collect_concrete_candidate_ptb_from_dirs(&ctx, &worker_out, &harvested, &ptb_binding);
         assert_eq!(trace_cnt, 2);
         assert!(concrete_cand.is_some());
 
@@ -15448,7 +15572,7 @@ mod candidate_input_tests {
         // Real autocombo seed inside corpus/ MUST be picked up!
         std::fs::write(
             tmp.join("corpus/sat_bcs_seed_autocombo_cetus_navi.json"),
-            r#"{"sequence":{"inputs":[{"SharedObject":{"id":"0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f"}}],"commands":[{"MoveCall":{"package":"0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb","module":"pool","function":"flash_swap"}}]}}"#,
+            r#"{"package_digest":"0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb","target_module":"pool","target_function":"flash_swap","property_id":"PROP_CETUS_001","witness_id":"WITNESS-TEST","sequence":{"inputs":[{"SharedObject":{"id":"0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f"}}],"commands":[{"MoveCall":{"package":"0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb","module":"pool","function":"flash_swap"}}]}}"#,
         )
         .unwrap();
 
@@ -15462,7 +15586,15 @@ mod candidate_input_tests {
             parallax_rpc: "http://127.0.0.1:9005".to_string(),
             checkpoint: 341_905_794,
         };
-        let (ptb_opt, traces_cnt) = collect_concrete_candidate_ptb_from_dirs(&ctx, &tmp, &[]);
+        let ptb_binding = HarvestedPtbJobBinding::new(
+            "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+            "pool",
+            "flash_swap",
+            "PROP_CETUS_001",
+            "WITNESS-TEST",
+        );
+        let (ptb_opt, traces_cnt) =
+            collect_concrete_candidate_ptb_from_dirs(&ctx, &tmp, &[], &ptb_binding);
         assert_eq!(traces_cnt, 0);
         let ptb_bytes = ptb_opt.expect("valid corpus sat_bcs_seed_autocombo seed must be selected");
         let ptb_str = String::from_utf8_lossy(&ptb_bytes);

@@ -40,6 +40,8 @@ SCENARIO_TESTS = CRATES / "movy-sui" / "tests" / "cheats_scenario_contract.rs"
 MOVY_MAIN = CRATES / "movy" / "src" / "main.rs"
 
 HEAD_COMMIT = "de3307f63c5d376ec8a4f048bd967a17903d1f5a"
+G1_SOURCE_REANCHOR_COMMIT = "63c710481b4c236e01c2c1327b6ca6b7a610e5c0"
+FREEZE_SOURCE_REANCHOR_COMMIT = "39a1930f383f1e3d91c65938e805c9cf1279b30e"
 
 
 def _lines(path: Path) -> list[str]:
@@ -75,12 +77,24 @@ def _live_lines(path: Path) -> list[str]:
     ]
 
 
+def _live_line_has(path: Path, needle: str) -> None:
+    """Position-free declaration proof (semantic re-anchor after ADO build 46
+    import drift): the needle must occur in a live (non-empty, non-comment)
+    source line. Import additions in the file header cannot break this
+    contract, and a commented-out mention cannot satisfy it."""
+    assert any(needle in line for line in _live_lines(path)), (
+        f"{path.name} expected to contain {needle!r} in a live source line"
+    )
+
+
 class TestReportContract:
     def test_report_exists_and_revision_bound(self):
         assert REPORT.is_file(), f"missing report: {REPORT}"
         text = REPORT.read_text(encoding="utf-8")
         assert "PKG159-MOVY-INVENTORY" in text
         assert HEAD_COMMIT in text
+        assert G1_SOURCE_REANCHOR_COMMIT in text
+        assert FREEZE_SOURCE_REANCHOR_COMMIT in text
         assert "E2=0" in text and "E3=0" in text
         assert "full_loop_accepted=false" in text
         assert "0.0.4" in text
@@ -185,7 +199,7 @@ class TestCliSubcommands:
     def test_version_flag_now_declared_after_p0(self):
         """PKG-159-P0: `movy --version` wird über #[command(version)]
         unterstützt (vorher Exit 2)."""
-        _line_has(MOVY_MAIN, 17, '#[command(name = "movy", version)]')
+        _live_line_has(MOVY_MAIN, '#[command(name = "movy", version)]')
         _file_has(MOVY_MAIN, "fn version_flag_reports_crate_version_via_display_version")
         _file_has(MOVY_MAIN, "fn existing_cli_surface_is_unchanged")
 
@@ -416,9 +430,9 @@ class TestTreeTracer:
 
     def test_trace_tx_uses_treetracer(self):
         trace = CRATES / "movy" / "src" / "sui" / "trace.rs"
-        _line_has(trace, 17, "pub struct SuiTraceArgs")
-        _line_has(trace, 27, "pub async fn run")
-        _line_has(trace, 73, "fn preceding_checkpoint")
+        _live_line_has(trace, "pub struct SuiTraceArgs")
+        _live_line_has(trace, "pub async fn run")
+        _live_line_has(trace, "fn preceding_checkpoint")
         text = trace.read_text(encoding="utf-8")
         assert "TreeTracer::new()" in text
         assert "cannot trace a transaction at genesis checkpoint 0" in text
@@ -477,7 +491,7 @@ class TestStaticAnalysisInventory:
     def test_static_analysis_args_anchored(self):
         sa = CRATES / "movy" / "src" / "sui" / "static_analysis.rs"
         _line_has(sa, 26, "pub struct SuiStaticAnalysisArgs")
-        _line_has(sa, 56, "fn collect_static_analysis_grpc_ids")
+        _line_has(sa, 57, "fn collect_static_analysis_grpc_ids")
 
     def test_export_repo_info_guard(self):
         eri = CRATES / "movy" / "src" / "analysis" / "export_repo_info.rs"
@@ -489,7 +503,7 @@ class TestOtherSubcommandAnchors:
     def test_arg_struct_anchors(self):
         cases = [
             (CRATES / "movy" / "src" / "sui" / "fuzz.rs", 410, "pub struct SuiFuzzArgs"),
-            (CRATES / "movy" / "src" / "sui" / "fuzz.rs", 482, "pub async fn run"),
+            (CRATES / "movy" / "src" / "sui" / "fuzz.rs", 483, "pub async fn run"),
             (CRATES / "movy" / "src" / "sui" / "fuzz_one.rs", 17, "pub struct SuiFuzzOneArgs"),
             (CRATES / "movy" / "src" / "sui" / "test.rs", 26, "pub struct SuiTestArgs"),
             (CRATES / "movy" / "src" / "sui" / "deploy.rs", 24, "pub struct SuiBuildDeployArgs"),

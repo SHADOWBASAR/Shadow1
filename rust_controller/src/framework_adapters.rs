@@ -1842,6 +1842,165 @@ impl DeepBookFlashLoanPtbBuilder {
     }
 }
 
+/// Exact job metadata required before a harvested PTB may cross the filesystem/queue boundary.
+/// Metadata alone is insufficient: the encoded MoveCall target must match as well.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HarvestedPtbJobBinding {
+    pub package_digest: String,
+    pub target_module: String,
+    pub target_function: String,
+    pub property_id: String,
+    pub witness_id: String,
+}
+
+impl HarvestedPtbJobBinding {
+    pub fn new(
+        package_digest: impl Into<String>,
+        target_module: impl Into<String>,
+        target_function: impl Into<String>,
+        property_id: impl Into<String>,
+        witness_id: impl Into<String>,
+    ) -> Self {
+        Self {
+            package_digest: package_digest.into(),
+            target_module: target_module.into(),
+            target_function: target_function.into(),
+            property_id: property_id.into(),
+            witness_id: witness_id.into(),
+        }
+    }
+
+    /// R2 (2026-12-31): verification-side harvest binding (queue drain + Gate-D).
+    /// The witness id MUST be the ORIGINAL witness id under which the seed/witness
+    /// docs were persisted (the producing mission key) - NEVER the validation job
+    /// id: no persisted doc carries a validation job id as its witness id, so a
+    /// job-id binding can never match and the coupled verification would silently
+    /// never run.
+    pub fn for_original_witness(
+        package_digest: impl Into<String>,
+        target_module: impl Into<String>,
+        target_function: impl Into<String>,
+        property_id: impl Into<String>,
+        original_witness_id: impl Into<String>,
+    ) -> Self {
+        Self::new(
+            package_digest,
+            target_module,
+            target_function,
+            property_id,
+            original_witness_id,
+        )
+    }
+
+    fn is_complete(&self) -> bool {
+        [
+            &self.package_digest,
+            &self.target_module,
+            &self.target_function,
+            &self.property_id,
+            &self.witness_id,
+        ]
+        .iter()
+        .all(|value| !value.trim().is_empty())
+    }
+}
+
+fn normalized_package_binding(value: &str) -> String {
+    value.trim().trim_start_matches("0x").to_ascii_lowercase()
+}
+
+fn canonical_package_id(value: &str) -> Option<String> {
+    let normalized = normalized_package_binding(value);
+    if normalized.is_empty()
+        || normalized.len() > 64
+        || !normalized
+            .chars()
+            .all(|character| character.is_ascii_hexdigit())
+    {
+        return None;
+    }
+    Some(format!("{normalized:0>64}"))
+}
+
+fn required_ptb_metadata<'a>(doc: &'a serde_json::Value, key: &str) -> Result<&'a str, String> {
+    doc.get(key)
+        .and_then(|value| value.as_str())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| format!("harvested_ptb_metadata_missing:{key}"))
+}
+
+/// Fail closed unless both the declared job metadata and a real encoded MoveCall belong to the
+/// same package/module/function/property/witness. In particular, a `foo` job cannot harvest `bar`.
+pub fn validate_harvested_ptb_job_binding(
+    raw_seed_or_trace: &str,
+    expected: &HarvestedPtbJobBinding,
+) -> Result<(), String> {
+    if !expected.is_complete() {
+        return Err("harvested_ptb_job_binding_incomplete".to_string());
+    }
+    let doc: serde_json::Value = serde_json::from_str(raw_seed_or_trace)
+        .map_err(|_| "harvested_ptb_metadata_missing".to_string())?;
+    if normalized_package_binding(required_ptb_metadata(&doc, "package_digest")?)
+        != normalized_package_binding(&expected.package_digest)
+    {
+        return Err("harvested_ptb_package_mismatch".to_string());
+    }
+    for (key, wanted) in [
+        ("target_module", expected.target_module.as_str()),
+        ("target_function", expected.target_function.as_str()),
+        ("property_id", expected.property_id.as_str()),
+        ("witness_id", expected.witness_id.as_str()),
+    ] {
+        if required_ptb_metadata(&doc, key)? != wanted.trim() {
+            return Err(format!("harvested_ptb_metadata_mismatch:{key}"));
+        }
+    }
+
+    let evaluation = crate::parallax_fork::ParallaxForkRunner::evaluate_movy_json_seed_payload(
+        raw_seed_or_trace.as_bytes(),
+    );
+    if let Some(reason) = evaluation.rejected_reason {
+        return Err(format!("harvested_ptb_rejected:{reason}"));
+    }
+    let expected_package = normalized_package_binding(&expected.package_digest);
+    let call_matches = evaluation.move_call_targets.iter().any(|target| {
+        let parts: Vec<&str> = target.split("::").collect();
+        parts.len() == 3
+            && normalized_package_binding(parts[0]) == expected_package
+            && parts[1].trim() == expected.target_module.trim()
+            && parts[2].trim() == expected.target_function.trim()
+    });
+    if !call_matches {
+        // R2 (2026-12-31): harvest native crash/trace PTB candidates WITHOUT weakening
+        // the required binding. Native crash/trace docs carry an explicit embedded BCS
+        // TransactionData::V1 payload instead of encoded sequence/commands. They remain
+        // bound through the SAME strict five-field metadata contract above
+        // (package/module/function/property/witness, exact match, none optional) plus a
+        // structurally valid unsigned transaction payload. Docs WITH encoded commands
+        // keep the exact MoveCall-target check unchanged.
+        let has_encoded_commands = doc
+            .pointer("/sequence/commands")
+            .or_else(|| doc.get("commands"))
+            .and_then(|value| value.as_array())
+            .is_some_and(|commands| !commands.is_empty());
+        if has_encoded_commands {
+            return Err("harvested_ptb_call_target_mismatch".to_string());
+        }
+        let native_bcs_bound = crate::parallax_fork::ParallaxForkRunner::
+            build_unsigned_bcs_transaction_data_v1_from_seed_json(raw_seed_or_trace.as_bytes())
+                .is_some_and(|bcs| {
+                    crate::parallax_fork::ParallaxForkRunner::is_structural_transaction_data_v1(
+                        &bcs,
+                    )
+                });
+        if !native_bcs_bound {
+            return Err("harvested_ptb_call_target_mismatch".to_string());
+        }
+    }
+    Ok(())
+}
+
 /// Gate C Full-Fork PTB Verification Gate (separates E2 technical fork verification from E3 >$100 bounty eligibility).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FullForkPtbVerificationRecord {
@@ -1913,6 +2072,239 @@ impl FullForkPtbVerifier {
     pub fn get_patched_fork_url() -> String {
         std::env::var("SHADOW_PATCHED_FORK_URL")
             .unwrap_or_else(|_| "http://127.0.0.1:9006".to_string())
+    }
+
+    /// PKG-175 T8 FALSE-PROMOTION-FIX: a fork verify may only count as a positive
+    /// execution effect when the gRPC status reflects a real execution with concrete
+    /// effects. `grpc_error`, `grpc_unreachable`, `grpc_timeout`, `vm_success_no_effects`,
+    /// `missing_bcs`, `invalid_bcs_v1` and any `vm_status:*` (missing objects, abort) are
+    /// NEVER a positive effect and MUST NEVER become `ZERO_LOSS_PASS`.
+    pub fn fork_status_is_concrete_effect(grpc_status: &str) -> bool {
+        matches!(
+            grpc_status,
+            "vm_success" | "property_violation_confirmed" | "defect_abort_confirmed"
+        )
+    }
+
+    /// Ordinary SUCCESS with events/return values is an execution observation, not a vulnerability
+    /// witness. Only an explicit property-bound violation or a targeted defect abort is independent.
+    pub fn fork_status_is_independent_violation_witness(grpc_status: &str) -> bool {
+        matches!(
+            grpc_status,
+            "property_violation_confirmed" | "defect_abort_confirmed"
+        )
+    }
+
+    pub fn has_explicit_property_bound_violation(
+        events: &[serde_json::Value],
+        property_id: &str,
+    ) -> bool {
+        let expected_property = property_id.trim();
+        if expected_property.is_empty() {
+            return false;
+        }
+        events.iter().any(|event| {
+            let bound = event
+                .get("property_id")
+                .and_then(|value| value.as_str())
+                .map(str::trim)
+                == Some(expected_property);
+            let violated = event
+                .get("property_bound_violation")
+                .or_else(|| event.get("violation"))
+                .and_then(|value| value.as_bool())
+                .unwrap_or(false)
+                || event
+                    .get("status")
+                    .and_then(|value| value.as_str())
+                    .is_some_and(|status| {
+                        matches!(
+                            status.trim().to_ascii_uppercase().as_str(),
+                            "VIOLATED" | "PROPERTY_VIOLATED" | "PROPERTY_BOUND_VIOLATION"
+                        )
+                    });
+            bound && violated
+        })
+    }
+
+    pub fn service_info_identity_complete(
+        info: &crate::vm_execution_bridge::GrpcServiceInfoResponse,
+    ) -> bool {
+        !info.chain_id.trim().is_empty()
+            && !info.chain.trim().is_empty()
+            && info.epoch > 0
+            && info.checkpoint_height > 0
+    }
+
+    /// SimulateTransaction carries no checkpoint. Bind the SAME chain/epoch/checkpoint immediately
+    /// before and after simulation so a fork snapshot swap cannot be promoted as one execution.
+    pub fn validate_simulation_snapshot_identity(
+        pre: &crate::vm_execution_bridge::GrpcServiceInfoResponse,
+        post: &crate::vm_execution_bridge::GrpcServiceInfoResponse,
+    ) -> Result<u64, String> {
+        if !Self::service_info_identity_complete(pre) || !Self::service_info_identity_complete(post)
+        {
+            return Err("simulation_snapshot_identity_missing".to_string());
+        }
+        if pre.chain_id.trim() != post.chain_id.trim()
+            || pre.chain.trim() != post.chain.trim()
+            || pre.epoch != post.epoch
+            || pre.checkpoint_height != post.checkpoint_height
+        {
+            return Err("simulation_snapshot_identity_changed".to_string());
+        }
+        Ok(post.checkpoint_height)
+    }
+
+    /// PKG-175 T8 FALSE-PROMOTION-FIX: fail-closed gate deciding whether a `:9006`
+    /// patched-control verification may be treated as a real `ZERO_LOSS_PASS`. Requires a
+    /// PROVEN, e2-gate-eligible, checkpoint-matched, compiled-patch-bound attestation whose
+    /// target package is bound to the job package digest.
+    pub fn evaluate_patched_control_gate(
+        attestation: Option<&serde_json::Value>,
+        job_package_digest: &str,
+        expected_checkpoint: u64,
+    ) -> (bool, String) {
+        let Some(att) = attestation else {
+            return (false, "patched_control_attestation_missing".to_string());
+        };
+        if !att
+            .get("e2_gate_eligible")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+        {
+            return (false, "e2_gate_eligible_false".to_string());
+        }
+        let checkpoint_match = att
+            .get("version_guard")
+            .and_then(|v| v.get("checkpoint_match"))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        if !checkpoint_match {
+            return (false, "checkpoint_match_false".to_string());
+        }
+        let compiled_patch = att
+            .get("compiled_patch")
+            .and_then(|v| v.as_object())
+            .and_then(|patch| patch.get("expected_patch_digest"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+        if compiled_patch.is_empty() {
+            return (false, "compiled_patch_digest_empty".to_string());
+        }
+        let target = att
+            .get("target_pkg_id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+        let job = job_package_digest.trim().to_ascii_lowercase();
+        let bound = match (canonical_package_id(&target), canonical_package_id(&job)) {
+            (Some(target), Some(job)) => target == job,
+            _ => false,
+        };
+        if !bound {
+            return (
+                false,
+                "patched_control_target_not_bound_to_job_digest".to_string(),
+            );
+        }
+        let cp9006 = att
+            .get("checkpoint_9006")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0);
+        if cp9006 == 0 || expected_checkpoint == 0 {
+            return (false, "patched_control_checkpoint_missing".to_string());
+        }
+        if cp9006 != expected_checkpoint {
+            return (false, "patched_control_checkpoint_mismatch".to_string());
+        }
+        (true, "ok".to_string())
+    }
+
+    /// Couples a patched-control attestation to the actual fork verdict. Both the queue-drain
+    /// and the Gate-D `:9006` path MUST use this helper before creating a measured patched profit.
+    /// The attestation checkpoint and the checkpoint read back from the answering fork must be
+    /// non-zero and identical; a resolver result alone is insufficient. Callers may additionally
+    /// pin an independent expected checkpoint, which must match both values.
+    pub fn evaluate_patched_control_measurement(
+        attestation: Option<&serde_json::Value>,
+        job_package_digest: &str,
+        expected_checkpoint: u64,
+        verdict: &FullForkPtbVerificationRecord,
+    ) -> (Option<f64>, String) {
+        let (gate_ok, gate_reason) = Self::evaluate_patched_control_gate(
+            attestation,
+            job_package_digest,
+            expected_checkpoint,
+        );
+        if !gate_ok {
+            return (None, gate_reason);
+        }
+        // R2 (2026-12-31): the patched control is the NEGATIVE control. A :9006 run that
+        // still confirms the property violation or a targeted defect abort proves the
+        // patch is NOT clean, so it must never be accepted as a measured patched control
+        // (no ZERO_LOSS_PASS / REPRODUCED_FP promotion from an ineffective patch).
+        if Self::fork_status_is_independent_violation_witness(&verdict.grpc_status) {
+            return (
+                None,
+                "patched_control_violation_status_not_clean".to_string(),
+            );
+        }
+        // A normal patched SUCCESS is the negative control, not an independent
+        // vulnerability witness.
+        if !verdict.technical_verified && verdict.grpc_status != "vm_success" {
+            return (None, "patched_control_not_technical_verified".to_string());
+        }
+        if !Self::fork_status_is_concrete_effect(&verdict.grpc_status) {
+            return (None, "patched_control_concrete_effect_missing".to_string());
+        }
+        if !verdict.net_balance_delta_usd.is_finite() {
+            return (None, "patched_control_delta_not_finite".to_string());
+        }
+        if verdict.verified_at_checkpoint == 0 {
+            return (
+                None,
+                "patched_control_verified_checkpoint_missing".to_string(),
+            );
+        }
+        if verdict.verified_at_checkpoint != expected_checkpoint {
+            return (
+                None,
+                "patched_control_verified_checkpoint_mismatch".to_string(),
+            );
+        }
+        (Some(verdict.net_balance_delta_usd), "ok".to_string())
+    }
+
+    /// R2 (2026-12-31): the queue-drain UNPATCHED secondary fork replay
+    /// (the planned '<job>_smt_parallax_secondary' PARALLAX replay) only forms the
+    /// disjoint second witness for a queue job when it is technically verified, shows
+    /// a concrete execution effect, reports a finite delta AND is checkpoint-bound to
+    /// the queue job's pinned checkpoint (non-zero and exactly equal). A secondary
+    /// replay answered at any other checkpoint never forms the job's two-witness pair.
+    pub fn unpatched_secondary_witness_bound_to_job_checkpoint(
+        verdict: &FullForkPtbVerificationRecord,
+        job_checkpoint: u64,
+    ) -> bool {
+        verdict.technical_verified
+            && Self::fork_status_is_concrete_effect(&verdict.grpc_status)
+            && verdict.net_balance_delta_usd.is_finite()
+            && job_checkpoint != 0
+            && verdict.verified_at_checkpoint == job_checkpoint
+    }
+
+    /// R2 (2026-12-31): NormalizedResult::target_module carries the controller's
+    /// qualified 'protocol::module::function' module id (or a bare module name). The
+    /// harvested seed docs persist the BARE module name, so the Gate-D harvest binding
+    /// must resolve the finding-local bare module segment (the second-to-last '::'
+    /// segment; the whole trimmed string when unqualified) instead of passing the
+    /// qualified triple, which can never match a persisted doc.
+    pub fn bare_module_from_qualified_module_id(qualified_module_or_triple: &str) -> &str {
+        let trimmed = qualified_module_or_triple.trim();
+        trimmed.rsplit("::").nth(1).unwrap_or(trimmed)
     }
 
     /// Checks whether an execution status or error indicates a targeted defect abort (MoveAbort,
@@ -2080,6 +2472,15 @@ impl FullForkPtbVerifier {
         } else {
             GrpcEndpointKind::Custom(endpoint.to_string())
         };
+        // A port number is not checkpoint evidence. The checkpoint is accepted only after identical
+        // chain_id/chain/epoch/checkpoint readbacks on BOTH sides of the concrete simulation.
+        let mut endpoint_checkpoint: u64 = 0;
+        let mut pre_simulation_snapshot: Option<
+            crate::vm_execution_bridge::GrpcServiceInfoResponse,
+        > = None;
+        let mut simulation_attempted = false;
+        let mut simulation_snapshot_verified = false;
+        let mut execution_observed = false;
 
         // Allow $0.0 non-monetary technical bugs (DoS/freeze/auth-bypass) to run fork replay; only negative/NaN is invalid
         let is_synthetic = candidate_id.trim().is_empty()
@@ -2115,12 +2516,33 @@ impl FullForkPtbVerifier {
                         gas_price: 1_000,
                         gas_budget: 50_000_000,
                     };
-                    // Pure HTTP/2 Tonic gRPC `/sui.rpc.v2.TransactionExecutionService/SimulateTransaction`
-                    match crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(
-                        endpoint, &grpc_req,
+                    match crate::vm_execution_bridge::VmExecutionBridge::get_service_info_grpc(
+                        endpoint,
                     )
                     .await
                     {
+                        Ok(info) if Self::service_info_identity_complete(&info) => {
+                            pre_simulation_snapshot = Some(info);
+                        }
+                        Ok(_) => {
+                            grpc_status = "snapshot_pre_readback_incomplete".to_string();
+                            vm_error_detail =
+                                Some("simulation_snapshot_identity_missing".to_string());
+                        }
+                        Err(readback_err) => {
+                            grpc_status = "snapshot_pre_readback_error".to_string();
+                            vm_error_detail =
+                                Some(sanitize_fork_error_detail(&readback_err.to_string()));
+                        }
+                    }
+                    // Pure HTTP/2 Tonic gRPC `/sui.rpc.v2.TransactionExecutionService/SimulateTransaction`
+                    if pre_simulation_snapshot.is_some() {
+                        simulation_attempted = true;
+                        match crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(
+                            endpoint, &grpc_req,
+                        )
+                        .await
+                        {
                         Ok(resp) => {
                             gas_computation_cost = resp.gas_computation_cost;
                             events_count = resp.events.len();
@@ -2143,13 +2565,25 @@ impl FullForkPtbVerifier {
                                 || sim_ev_usd > 0.0
                                 || is_defect_abort;
                             if status_ok && resp.error_message.is_none() && has_concrete_effects {
-                                grpc_status = "vm_success".to_string();
-                                live_fork_confirmed = true;
+                                execution_observed = true;
+                                live_fork_confirmed =
+                                    Self::has_explicit_property_bound_violation(
+                                        &resp.events,
+                                        property_id,
+                                    );
+                                grpc_status = if live_fork_confirmed {
+                                    "property_violation_confirmed".to_string()
+                                } else {
+                                    // Events/return values alone are not a vulnerability witness.
+                                    // This status remains usable as the :9006 negative control.
+                                    "vm_success".to_string()
+                                };
                                 // Fail closed: never fall back to caller-supplied unverified `observed_delta_usd`.
                                 fork_verified_delta_usd =
                                     if sim_ev_usd > 0.0 { sim_ev_usd } else { 0.0 };
                             } else if is_defect_abort {
                                 grpc_status = "defect_abort_confirmed".to_string();
+                                execution_observed = true;
                                 live_fork_confirmed = true;
                                 fork_verified_delta_usd = 0.0;
                                 vm_error_detail = resp
@@ -2184,6 +2618,7 @@ impl FullForkPtbVerifier {
                             vm_error_detail =
                                 Some(sanitize_fork_error_detail(&grpc_err.to_string()));
                         }
+                        }
                     }
                 } else {
                     grpc_status = "invalid_bcs_v1".to_string();
@@ -2192,15 +2627,53 @@ impl FullForkPtbVerifier {
             }
         }
 
-        let effective_delta_usd = if live_fork_confirmed {
+        if simulation_attempted {
+            match crate::vm_execution_bridge::VmExecutionBridge::get_service_info_grpc(endpoint)
+                .await
+            {
+                Ok(post_info) => {
+                    let identity = pre_simulation_snapshot
+                        .as_ref()
+                        .ok_or_else(|| "simulation_snapshot_pre_identity_missing".to_string())
+                        .and_then(|pre_info| {
+                            Self::validate_simulation_snapshot_identity(pre_info, &post_info)
+                        });
+                    match identity {
+                        Ok(checkpoint) => {
+                            endpoint_checkpoint = checkpoint;
+                            simulation_snapshot_verified = true;
+                        }
+                        Err(reason) => {
+                            live_fork_confirmed = false;
+                            execution_observed = false;
+                            grpc_status = "snapshot_identity_mismatch".to_string();
+                            vm_error_detail = Some(reason);
+                        }
+                    }
+                }
+                Err(readback_err) => {
+                    live_fork_confirmed = false;
+                    execution_observed = false;
+                    grpc_status = "snapshot_post_readback_error".to_string();
+                    vm_error_detail = Some(sanitize_fork_error_detail(&readback_err.to_string()));
+                }
+            }
+        }
+
+        let effective_delta_usd = if execution_observed && simulation_snapshot_verified {
             fork_verified_delta_usd
         } else {
             0.0
         };
-        let fork_executed = !matches!(
-            grpc_status.as_str(),
-            "missing_bcs" | "skipped_synthetic_or_short_ptb" | "grpc_unreachable" | "grpc_timeout"
-        );
+        // Supplied but structurally invalid BCS is a completed rejection, not a pending replay.
+        let fork_executed = (simulation_attempted || grpc_status == "invalid_bcs_v1")
+            && !matches!(
+                grpc_status.as_str(),
+                "missing_bcs"
+                    | "skipped_synthetic_or_short_ptb"
+                    | "grpc_unreachable"
+                    | "grpc_timeout"
+            );
         let (technical_verified, economic_bounty_eligible, status, cognee_delta) =
             Self::classify_fork_replay_outcome_with_exec(
                 live_fork_confirmed,
@@ -2219,7 +2692,14 @@ impl FullForkPtbVerifier {
             ptb_commands_executed: ptb_commands_count,
             kuzu_cfg_edge_updated: technical_verified,
             cognee_feedback_delta: cognee_delta,
-            verified_at_checkpoint: 341905794,
+            verified_at_checkpoint: if simulation_snapshot_verified
+                && execution_observed
+                && Self::fork_status_is_concrete_effect(&grpc_status)
+            {
+                endpoint_checkpoint
+            } else {
+                0
+            },
             technical_verified,
             economic_bounty_eligible,
             grpc_status,

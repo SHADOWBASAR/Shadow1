@@ -90,8 +90,11 @@ TASK_ID = "PKG-148-TREE-SITTER-MOVE-AST-20261224"
 PROBE_SCHEMA_VERSION = "pkg148-move-tree-sitter-probe-v1"
 
 GRAMMAR_ENV_VARS = ("SHADOW_TREE_SITTER_MOVE_SO", "SHADOW_TREE_SITTER_MOVE_LIB", "SHADOW_MOVE_TS_LIB")
+CANONICAL_MOVE_GRAMMAR = "/srv/shadow/prod/runtime/tree-sitter/move.so"
 GRAMMAR_FALLBACK_RELATIVE = (".tree_sitter_cache/move.so", "build/tree-sitter-move/move.so", "build/tree-sitter-move/move.dll")
 GRAMMAR_FALLBACK_ABSOLUTE = (
+    # Legacy discovery locations.  New deployments use CANONICAL_MOVE_GRAMMAR;
+    # these entries remain only so older VMs keep working during cutover.
     "/opt/shadow/tools/skry/third-party/sui/external-crates/move/tooling/tree-sitter/build/move.so",
     "/opt/shadow/tools/skry/move.so",
     "/opt/shadow/shared/grammars/move.so",
@@ -259,6 +262,9 @@ def grammar_candidates(repo_root: Path = ROOT) -> list[dict[str, Any]]:
             path = Path(value)
             ordered.append(path)
             origins[str(path)] = f"environment variable {var}"
+    canonical = Path(CANONICAL_MOVE_GRAMMAR)
+    ordered.append(canonical)
+    origins[str(canonical)] = "canonical production grammar target"
     for rel in GRAMMAR_FALLBACK_RELATIVE:
         path = root / rel
         ordered.append(path)

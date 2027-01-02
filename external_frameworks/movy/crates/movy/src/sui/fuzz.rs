@@ -413,7 +413,8 @@ pub struct SuiFuzzArgs {
     #[arg(
         short,
         long,
-        help = "rpc to use",
+        help = "rpc to use (priority: --rpc > MOVY_SUI_RPC_URL > public mainnet gRPC default). Local fork execution / replay / patched-control path.",
+        env = "MOVY_SUI_RPC_URL",
         default_value = "https://fullnode.mainnet.sui.io"
     )]
     pub rpc: SuiGrpcArg,

@@ -1831,5 +1831,155 @@
       "docs/progress.json": { "sha256": "9340B75F662E676CB64288A079F0476B629AFEEA0956914E71C4C5B3E0CE8BF6", "bytes": 272752, "lines": 4616, "reason": "pkg165_t8_ssot_2026_12_30 block + pointer updates, vm_runtime_checkout rewritten (T8)" },
       "implementation_plan.md": { "sha256": "75608B9A1C1FD50E59172110876CDD7A39BC8036E9F041CFA64355B003261707", "bytes": 1043881, "lines": 5823, "reason": "additive kapitel-58-pkg165-ssot router + sections 58.1-58.6 (T8 docs sync)" }
     }
+  },
+  "post_ersin5_canonical_root_deploy_2026_12_31": {
+    "task_id": "ERSIN5-CANONICAL-ROOT-DEPLOY",
+    "reanchor_task_id": "ERSIN5-CANONICAL-ROOT-DEPLOY-REANCHOR",
+    "date": "2026-12-31",
+    "source_commit": "77cb0c36cd838d369e35859c1fe26903341048e4",
+    "original_manifest_unchanged": true,
+    "additive_only": true,
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "reason": "Additive re-anchor after the ERSIN5-CANONICAL-ROOT-DEPLOY writer (e16079e8 canonical dual-VM root unification, e5cb31c6 dual-VM rollback and Movy-fork hardening): both live configs re-pinned to their current canonical LF content (git blob at HEAD, config content unchanged since e5cb31c6). implementation_plan.md and AGENTS.md are re-verified byte-identical at HEAD to their latest round pins (post_pkg171_clean_integration / post_pkg160_execution) and pinned unchanged; their additionally measured local drift is a Windows core.autocrlf=true line-ending artifact (+1 CR byte per line on every checked file), not a content change. All historical pins and rounds stay untouched.",
+    "changed_files_current_state": {
+      "config/azure-targets.json": { "sha256": "66A40D8884CE5FF493216EC71197576C2C1F653221D78FFBB35AABE664DD5C3D", "bytes": 82327, "lines": 961, "reason": "ersin5 canonical root deploy writer updates (e16079e8/e5cb31c6): canonical root/venv unification and dual-VM rollback hardening; re-pinned in canonical LF form at HEAD (82327 bytes; the Windows autocrlf checkout shows 83288 bytes / 961 CRLF pairs)" },
+      "config/environments.json": { "sha256": "0BBC0EA228A13A0C508865953377C57FF1122C0EBE135D2BA4A445F6AC4143E1", "bytes": 93567, "lines": 957, "reason": "ersin5 canonical root deploy writer updates (e16079e8/e5cb31c6): canonical root/compat-symlink contract and CI/topology pointers; re-pinned in canonical LF form at HEAD (93567 bytes; the Windows autocrlf checkout shows 94524 bytes / 957 CRLF pairs)" },
+      "implementation_plan.md": { "sha256": "75608B9A1C1FD50E59172110876CDD7A39BC8036E9F041CFA64355B003261707", "bytes": 1043881, "lines": 5823, "reason": "no content change: blob at HEAD is byte-identical to the post_pkg171_clean_integration pin; pinned unchanged to document that the locally measured 1049704 bytes are the Windows autocrlf CRLF artifact (1043881 LF bytes + 5823 CR)" },
+      "AGENTS.md": { "sha256": "843CE8B372DFA671EB7F3F184DD1B1FE6294922E3E2F43CC1B95A9F2CE6540B6", "bytes": 6628, "lines": 33, "reason": "no content change: blob at HEAD is byte-identical to the post_pkg160_execution pin; pinned unchanged to document that the locally measured 6661 bytes are the Windows autocrlf CRLF artifact (6628 LF bytes + 33 CR)" }
+    }
+  },
+  "post_ado75_final_reanchor_2027_01_01": {
+    "task_id": "ADO75-FINAL-REANCHOR",
+    "reanchor_task_id": "ADO75-FINAL-REANCHOR",
+    "date": "2027-01-01",
+    "source_commit": "63e551cbfd7657884324be8671502eb5b15db5c4",
+    "original_manifest_unchanged": true,
+    "additive_only": true,
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "reason": "Additive final reanchor after ADO75 exposed current-status hash drift. The legacy PEER_PULL_QUEUE compatibility alias is restored in 63e551cb without changing the canonical multi-root peer implementation. Only the five current status JSON files are re-pinned in canonical LF form; every historical pin and round remains untouched.",
+    "changed_files_current_state": {
+      "docs/00-MASTER-INDEX.json": { "sha256": "15CC6F543231411BD6F61DF2AEC9FF00D41BA72FEFF4C03A93A3CDC5F59B98F9", "bytes": 410713, "lines": 10500, "reason": "current integration/status head and resume pointers after the verified review/native chain" },
+      "docs/coordination.json": { "sha256": "DE8E59FABC43D5557BB95B243D5F4548848B441A6B9549A2832F346F7CC042EC", "bytes": 197602, "lines": 3081, "reason": "current integration/status head and resume pointers after the verified review/native chain" },
+      "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json": { "sha256": "372D152153E6A7BBBE7832782ADAC6296AF61A94266E0C9D1F0A1E6E48886CE6", "bytes": 124263, "lines": 1956, "reason": "current integration/status head and resume pointers after the verified review/native chain" },
+      "docs/openclaw_queue.json": { "sha256": "8654A21C4DA9C8370E44AA8402D22412651BC82A160B5E4B0485DDAF097BC226", "bytes": 89947, "lines": 1250, "reason": "current integration/status head and resume pointers after the verified review/native chain" },
+      "docs/progress.json": { "sha256": "D769127BDA47DDEA11D279F4E3A35BC5CA506806BF8A7537442535E667E3C4C7", "bytes": 275471, "lines": 4645, "reason": "current integration/status head and resume pointers after the verified review/native chain" }
+    }
+  }
+,
+  "post_ado98_config_reanchor_2027_01_01": {
+    "task_id": "ADO98-CONFIG-REANCHOR",
+    "reanchor_task_id": "ADO98-CONFIG-REANCHOR",
+    "date": "2027-01-01",
+    "source_commit": "634adf254c7cf3355da4028c7efa9b96fa3b9aa0",
+    "original_manifest_unchanged": true,
+    "additive_only": true,
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "reason": "ADO98 failed only on the stale config/environments.json pin. Re-anchor the actual current canonical LF Git blob after the verified dual-VM deployment; all historical pins remain untouched.",
+    "changed_files_current_state": {
+      "config/environments.json": {
+        "sha256": "2F10E4F0F0673627E5E0613A5200222E0D98572CE73100CCB9AC0B88262078FE",
+        "bytes": 93782,
+        "lines": 957,
+        "reason": "Current deployed Ersin5 configuration at 634adf25; ADO98 readback proved the previous pin stale."
+      }
+    }
+  }
+,
+  "post_pkg174_live_resume_reanchor_2027_01_01": {
+    "task_id": "PKG174-LIVE-RESUME-REANCHOR",
+    "reanchor_task_id": "PKG174-LIVE-RESUME-REANCHOR",
+    "date": "2027-01-01",
+    "source_commit": "b7e53a1ff5001a129fd3a0924e231168ce01e0af",
+    "original_manifest_unchanged": true,
+    "additive_only": true,
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "reason": "Additive reanchor after the PKG174 indexer updated the live queue and wiring index. Only these two current JSON files are re-pinned in canonical LF form; every historical pin remains untouched.",
+    "changed_files_current_state": {
+      "docs/openclaw_queue.json": {
+        "sha256": "F2F70EE1FE08B5D2B0F26E446DE71F82BADF76BC69804ACC976C9818599CAA38",
+        "bytes": 98931,
+        "lines": 1405,
+        "reason": "Current PKG174 live resume/TODO state; additive indexer update verified by JSON parsing and diff checks."
+      },
+      "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json": {
+        "sha256": "56550C988EDABFFEF4FBAC53E93F105EDD99DFB8F74D9F197D29272E73A644B4",
+        "bytes": 1941408,
+        "lines": 206,
+        "reason": "Current PKG174 live resume/TODO state; additive indexer update verified by JSON parsing and diff checks."
+      }
+    }
+  },
+  "post_pkg174_deployment_ssot_reanchor_2027_01_01": {
+    "task_id": "PKG174-DEPLOYMENT-SSOT-REANCHOR",
+    "reanchor_task_id": "PKG174-DEPLOYMENT-SSOT-REANCHOR",
+    "date": "2027-01-01",
+    "source_commit": "bb2529e63ddc3803cb059abff453e6b4c98b587d",
+    "original_manifest_unchanged": true,
+    "additive_only": true,
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "reason": "Additive reanchor after the PKG174 deployment SSOT update. Only the queue and wiring index are re-pinned in the established canonical LF form; every historical pin remains untouched.",
+    "changed_files_current_state": {
+      "docs/openclaw_queue.json": {
+        "sha256": "F188A6485DEAD109BD2BB68DF4898741CA5547E7D76AFA4CFF6EDF35CBF63F7F",
+        "bytes": 107478,
+        "lines": 1617,
+        "reason": "PKG174 integration/deployment DONE, current deployment evidence and next task E2-EVIDENCE-CHAIN; JSON parsing and historical-content comparison passed."
+      },
+      "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json": {
+        "sha256": "E17698F1DE63CC04E0EF82050E44B42FA37D2E9B0018427149F52A968D3EAF88",
+        "bytes": 1948481,
+        "lines": 405,
+        "reason": "Additive PKG174 deployment completion anchor; all historical index data and sourceFingerprint values preserved."
+      }
+    }
+  }
+,
+  "post_ssot_apply_native_r1_reanchor_2027_01_01": {
+    "task_id": "SSOT-APPLY-NATIVE-R1-REANCHOR",
+    "reanchor_task_id": "SSOT-APPLY-NATIVE-R1-REANCHOR",
+    "date": "2027-01-01",
+    "source_commit": "300fed496c770d0d218df5afe4a0f7a61c757ff7",
+    "original_manifest_unchanged": true,
+    "additive_only": true,
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "reason": "Additive reanchor after SSOT-APPLY-NATIVE-R1 recorded the verified dual-VM apply/native readback and the fail-closed E2-UQ32 blocker. Only the four current SSOT JSON files are re-pinned to the canonical LF metadata measured in docs/reports/2027-01-01-apply-native-readback-r1.json; every historical pin and round remains untouched. No test semantics or acceptance gate is changed.",
+    "changed_files_current_state": {
+      "docs/openclaw_queue.json": {
+        "sha256": "2F3791BA1178CB67245232E050366CEDF3D0B5220BFE9F9802AB51F1088ED4B5",
+        "bytes": 111592,
+        "lines": 1721,
+        "reason": "Current additive SSOT-APPLY-NATIVE-R1 queue readback including the open E2-UQ32 blocker; canonical LF metadata measured in the R1 report."
+      },
+      "docs/progress.json": {
+        "sha256": "D1C9775F7B07CE1FB23821BEDC5D984AFF8206A073AE5D157CE961C53AE28361",
+        "bytes": 279656,
+        "lines": 4750,
+        "reason": "Current additive SSOT-APPLY-NATIVE-R1 progress readback with historical routing preserved; canonical LF metadata measured in the R1 report."
+      },
+      "docs/coordination.json": {
+        "sha256": "59E4D48147E4EB9F53817A34C9E91AB8687E163B4BFEAB6279748F0D14AF677E",
+        "bytes": 202630,
+        "lines": 3201,
+        "reason": "Current additive SSOT-APPLY-NATIVE-R1 coordination readback and current_execution pointer; canonical LF metadata measured in the R1 report."
+      },
+      "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json": {
+        "sha256": "A89FFB3419D52D839FB1EB9374BEB95C94AFA821A28E67B0E6EA07279939F3E5",
+        "bytes": 1952620,
+        "lines": 509,
+        "reason": "Current additive SSOT-APPLY-NATIVE-R1 wiring-index readback reanchor without AST regeneration; canonical LF metadata measured in the R1 report."
+      }
+    }
   }
 }
